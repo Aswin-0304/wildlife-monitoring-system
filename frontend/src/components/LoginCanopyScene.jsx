@@ -609,10 +609,13 @@ export default function LoginCanopyScene({ cardRef, reducedMotion, skipIntro = f
             // Phase 6: the baked textures and PBR values are the final look; only how much of the room environment they
             // reflect is set here (skin a little less than cloth, leather and metal, as before).
             // Eyes and lens glass reflect the room a little more: a living catchlight in her eyes.
-            material.envMapIntensity = /Skin|Lips|Lid/.test(material.name) ? 0.45 : /Eye$|Glass/.test(material.name) ? 1.1 : 0.6;
-            // Lips and brows a touch deeper than in the Blender file, so her smile and brows read at page size.
-            if (material.name === 'ZOVIVE_Lips') { material.color.set('#b24f57'); material.roughness = 0.38; }
-            if (material.name === 'ZOVIVE_Brows') material.color.set('#1d130c');
+            // Lashes and brow hairs barely reflect it (as fine hair they read grey otherwise).
+            material.envMapIntensity = /Skin|Lips|Lid/.test(material.name) ? 0.45 : /Eye$|Glass/.test(material.name) ? 1.1
+              : /Lashes|Brow/.test(material.name) ? 0.15 : 0.6;
+            // Lips and brows a touch deeper than in the Blender file, so her smile and brows read at page size
+            // (Phase 7b face: natural rose lips, dark brown brows).
+            if (material.name === 'ZOVIVE_Lips') { material.color.set('#a3524f'); material.roughness = 0.38; }
+            if (material.name === 'ZOVIVE_Brows') material.color.set('#2f2015');
             if (material.name === 'ZOVIVE_MouthLine') material.color.set('#3a1614');
             return;
           }
