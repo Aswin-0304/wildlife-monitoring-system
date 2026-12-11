@@ -613,8 +613,9 @@ export default function LoginCanopyScene({ cardRef, reducedMotion, skipIntro = f
             material.envMapIntensity = /Skin|Lips|Lid/.test(material.name) ? 0.45 : /Eye$|Glass/.test(material.name) ? 1.1
               : /Lashes|Brow/.test(material.name) ? 0.15 : 0.6;
             // Lips and brows a touch deeper than in the Blender file, so her smile and brows read at page size
-            // (Phase 7b face: natural rose lips, dark brown brows).
-            if (material.name === 'ZOVIVE_Lips') { material.color.set('#a3524f'); material.roughness = 0.38; }
+            // (Phase 7b face: natural rose lips, dark brown brows). Phase 7d lips carry their own texture (soft border,
+            // darker corners); a flat tint is only the fallback for an older model without it.
+            if (material.name === 'ZOVIVE_Lips') { if (!material.map) material.color.set('#a3524f'); material.roughness = 0.42; }
             if (material.name === 'ZOVIVE_Brows') material.color.set('#2f2015');
             if (material.name === 'ZOVIVE_MouthLine') material.color.set('#3a1614');
             return;
