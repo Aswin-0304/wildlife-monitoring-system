@@ -633,8 +633,9 @@ export default function LoginCanopyScene({ cardRef, reducedMotion, skipIntro = f
       });
       // Both pairs of sunglasses off, so her eyes (and where she looks) can be seen.
       actor.meshes.forEach((mesh) => { if (/Aviators|Sunglasses/.test(mesh.material?.name || '')) mesh.visible = false; });
-      // The green rope coil on her hip (the rope pays out from it): hidden together with the rope once it is gone.
-      ropeCoil = actor.meshes.filter((m) => /(^|_)Rope$/.test(m.material?.name || ''));
+      // The green rope coil on her hip (the rope pays out from it) and the carabiner it hangs from: hidden together with
+      // the rope once it is gone (Phase 7e fills the hip under them, so nothing opens up).
+      ropeCoil = actor.meshes.filter((m) => /(^|_)(Rope|Carabiner_Metal)$/.test(m.material?.name || ''));
       ropeCoil.forEach((m) => { m.visible = true; });   // the same character is reused on a later visit: start shown
       actor.setVisible(false);
       frontScene.add(actor.root);
