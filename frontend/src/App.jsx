@@ -4,6 +4,7 @@ import { api, authApi, fmt } from './api.js';
 import { AuthProvider, useAuth } from './auth/AuthContext.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+const BaseStations = lazy(() => import('./pages/BaseStations.jsx'));
 const Detections = lazy(() => import('./pages/Detections.jsx'));
 const Alerts = lazy(() => import('./pages/Alerts.jsx'));
 const Cameras = lazy(() => import('./pages/Cameras.jsx'));
@@ -127,7 +128,7 @@ function Workspace({ user, onLogout }) {
       <div className="sidebar-bottom"><button className="station-card station-card-button" onClick={()=>window.dispatchEvent(new Event('zovive:station'))}><span className="station-orb">⌁</span><div><small>CONFIGURED DEFAULT</small><b>{station}</b></div><span className="station-chevron">⌄</span></button><button className="user-row user-row-button" onClick={()=>window.dispatchEvent(new Event('zovive:profile'))}><div className="avatar">{user.username.charAt(0).toUpperCase()}</div><div><b>{user.username}</b><small>{roleLabel(user.role)}</small></div><span className="user-more">⌄</span></button></div>
     </aside>
     <main className="content"><header className="topbar"><div className="breadcrumb"><span>ZOVIVE</span><b> / </b>{visibleLinks.find(([to]) => to === location.pathname)?.[1] || 'Overview'}</div><WorkspaceControls station={station} setStation={setStation} user={user} onLogout={onLogout}/></header>
-      <div className="page-wrap"><Suspense fallback={<div className="loading-state"><span className="loader-orb"/><span>Opening field workspace…</span></div>}><Routes><Route path="/" element={<Dashboard/>}/><Route path="/live" element={<LiveMonitoring/>}/><Route path="/detections" element={<Detections/>}/><Route path="/alerts" element={<Alerts/>}/><Route path="/cameras" element={<Cameras/>}/><Route path="/analytics" element={<Analytics/>}/><Route path="/reports" element={user.role==='ADMIN'?<Analytics/>:<Navigate to="/" replace/>}/><Route path="/settings" element={user.role==='ADMIN'?<SettingsPage/>:<Navigate to="/" replace/>}/><Route path="*" element={<Navigate to="/" replace/>}/></Routes></Suspense></div>
+      <div className="page-wrap"><Suspense fallback={<div className="loading-state"><span className="loader-orb"/><span>Opening field workspace…</span></div>}><Routes><Route path="/live" element={<LiveMonitoring/>}/><Route path="/detections" element={<Detections/>}/><Route path="/alerts" element={<Alerts/>}/><Route path="/cameras" element={<Cameras/>}/><Route path="/analytics" element={<Analytics/>}/><Route path="/reports" element={user.role==='ADMIN'?<Analytics/>:<Navigate to="/" replace/>}/><Route path="/settings" element={user.role==='ADMIN'?<SettingsPage/>:<Navigate to="/" replace/>}/><Route path="*" element={<Navigate to="/" replace/>}/></Routes></Suspense></div>
       <footer className="app-footer"><span>ZOVIVE WILDLIFE INTELLIGENCE</span><span>MONITORING WORKSPACE</span></footer>
     </main>
   </div>;
@@ -141,6 +142,10 @@ function AppRouter() {
   if (!ready) page = <main className="auth-boot"><span className="auth-spinner"/> Securing field workspace…</main>;
   else if (location.pathname === '/login') page = user ? <Navigate to={location.state?.from?.pathname || '/'} replace/> : <LoginPage/>;
   else if (!user) page = <Navigate to="/login" replace state={{ from: location }}/>;
+  else if (location.pathname === '/' || /^\/stations(\/|$)/.test(location.pathname)) page = <Suspense fallback={<main className="auth-boot"><span className="auth-spinner"/> Opening dashboard…</main>}><Routes>
+    <Route path="/" element={<Dashboard user={user} onLogout={signOut}/>}/><Route path="/stations" element={<BaseStations user={user} onLogout={signOut}/>}/>
+    <Route path="/stations/:stationId" element={<Dashboard user={user} onLogout={signOut}/>}/><Route path="*" element={<Navigate to="/stations" replace/>}/>
+  </Routes></Suspense>;
   else page = <Workspace user={user} onLogout={signOut}/>;
   return <>{page}{arrivalTransition&&<div className="auth-flight-transition" role="status" aria-live="polite">
     <img className="auth-transition-forest" src="/images/forest-banyan-backdrop-zovive.png" alt="" aria-hidden="true" />

@@ -102,3 +102,7 @@ npm run build
 ```
 
 Self-service password recovery is not enabled because no verified email delivery/reset service is configured; the login UI directs users to their administrator. Operational login rate limiting should also be enforced at the reverse proxy or API gateway before public production exposure.
+
+## Base-station dashboard data
+
+The dashboard shows sample data until a data provider is connected. [frontend/DATA_SOURCE.md](frontend/DATA_SOURCE.md) explains how to switch to real data.

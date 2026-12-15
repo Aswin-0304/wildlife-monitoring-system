@@ -1,54 +1,155 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Link } from 'react-router-dom';
-import { api, fmt } from '../api.js';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import ConsoleShell from '../components/station/ConsoleShell.jsx';
+import Icon from '../components/station/Icon.jsx';
+import { EmptyState, ErrorState, LoadingRows, PRODUCT_NAMES, Resource, Signal, ago, clock, uptime } from '../components/station/parts.jsx';
+import StationMap from '../components/station/StationMap.jsx';
+import { useResource } from '../hooks/useResource.js';
+import { POLL_MS, stationSource } from '../services/stations/index.js';
+import { describeError } from '../services/stations/errors.js';
 
-const ForestTerrain3D=lazy(()=>import('../components/ForestTerrain3D.jsx'));
+const CAMERAS_SHOWN = 4, ROWS_SHOWN = 3;
 
-const metrics = (s) => [
-  ['01', 'Wildlife detections', s.totalDetections, '⌖', 'From connected sensors'],
-  ['02', 'Open alerts', Number.isFinite(s.totalAlerts)&&Number.isFinite(s.resolvedAlerts)?Math.max(0,s.totalAlerts-s.resolvedAlerts):null, '⌁', Number.isFinite(s.resolvedAlerts)?`${s.resolvedAlerts} resolved`:'Alert data unavailable'],
-  ['03', 'Active cameras', s.activeCameras, '▣', 'Camera network'],
-  ['04', 'Species observed', Array.isArray(s.speciesCounts)?s.speciesCounts.length:null, '✳', 'Distinct species'],
-];
+/** "/" opens the first station the account can see; "/stations/:id" opens a specific one. */
+export default function Dashboard({ user, onLogout }) {
+  const { stationId } = useParams(), { search } = useLocation();
+  const stations = useResource(stationId ? null : `stations${search}`, (options) => stationSource.listStations(options));
+  const id = stationId || stations.data?.[0]?.id;
+  if (id) return <StationDashboard key={id + search} id={id} scope={search} user={user} onLogout={onLogout}/>;
+  return <ConsoleShell user={user} onLogout={onLogout}><section className="bs-panel bs-page-state">
+    {stations.error ? <ErrorState error={stations.error} title="Dashboard not available" onRetry={stations.retry}/> : stations.data ? <EmptyState title="No base stations yet" hint="Base stations you can access will appear here."/> : <LoadingRows rows={6}/>}
+  </section></ConsoleShell>;
+}
 
-export default function Dashboard() {
-  const [stats, setStats] = useState(null); const [error, setError] = useState('');
-  useEffect(() => { api.stats().then(setStats).catch((e) => setError(e.message)); }, []);
-  if (!stats && !error) return <div className="loading-state"><span className="loader-orb"/><span>Syncing field intelligence…</span></div>;
-  const offline=Boolean(error);
-  const shownStats=stats||{totalDetections:null,totalAlerts:null,resolvedAlerts:null,activeCameras:null,speciesCounts:null,recentDetections:[],recentAlerts:[]};
-  return <section className="page-enter">
-    {offline&&<div className="error api-unavailable-banner">Dashboard data unavailable: {error}. The backend connection will be retried when you reload.</div>}
-    <div className="welcome-row"><div><span className="eyebrow"><i className="online-dot"/> WILDLIFE INTELLIGENCE</span><h1>Good morning, operator<span className="title-period">.</span></h1><p>Field observations and forest monitoring, unified in one workspace.</p></div><div className="date-chip"><span>◷</span>{new Date().toLocaleString(undefined,{weekday:'long',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})}</div></div>
-    <div className="hero-panel"><div className="hero-copy"><span className="eyebrow">ZOVIVE · WILDLIFE INTELLIGENCE</span><h2>Forest intelligence.<br/><em>Wildlife protected.</em></h2><p>Field observations and forest activity from your connected systems.</p><Link to="/detections" className="hero-link">Explore detections <span>↗</span></Link></div><div className="hero-visual" role="img" aria-label="Illustrative Bengal tiger in a misty forest, not a live camera image"><div className="hero-signal"><i/> HERO ARTWORK<br/>NOT LIVE FEED</div></div><div className="hero-side-index">FIELD INTELLIGENCE</div></div>
-    <div className="section-heading"><div><span className="eyebrow">AT A GLANCE</span><h2>Field overview</h2></div><span className="subtle-meta">BACKEND DATA</span></div>
-    <div className="metric-grid">{metrics(shownStats).map(([index,label,value,icon,note],i)=><article className={`metric-card metric-${i+1}`} key={label}><div className="metric-top"><span className="metric-index">{index} / 04</span><span className="metric-icon">{icon}</span></div><div className="metric-number">{value ?? '—'}</div><div className="metric-label">{label}</div><div className="metric-note">{offline?'Backend unavailable':note}</div><div className="metric-accent"/></article>)}</div>
-    <FieldOverview stats={shownStats} offline={offline}/>
-    <div className="dashboard-grid"><article className="surface chart-surface"><div className="panel-heading"><div><span className="eyebrow">SPECIES ACTIVITY</span><h3>Detection by species</h3></div><span className="chart-unit">TOTAL RECORDS</span></div><div className="chart-box"><ResponsiveContainer width="100%" height={248}><BarChart data={shownStats.speciesCounts || []} margin={{top:12,right:10,left:-18,bottom:0}}><CartesianGrid stroke="#25322d" strokeDasharray="3 5" vertical={false}/><XAxis dataKey="species" axisLine={false} tickLine={false} tick={{fill:'#8f9c94',fontSize:11}}/><YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{fill:'#69796f',fontSize:10}}/><Tooltip contentStyle={{background:'#15201b',border:'1px solid #36483d',borderRadius:10,color:'#e6ede7'}} cursor={{fill:'rgba(182,219,143,.05)'}}/><Bar dataKey="count" fill="#a6d27c" radius={[5,5,0,0]} maxBarSize={32}/></BarChart></ResponsiveContainer></div><Link to="/analytics" className="panel-foot-link">View full analytics <span>→</span></Link></article>
-      <article className="surface pulse-surface"><div className="panel-heading"><div><span className="eyebrow">NETWORK STATUS</span><h3>Field pulse</h3></div><span className="chart-unit">CAMERA NETWORK</span></div><div className="pulse-graphic"><div className="pulse-ring p1"/><div className="pulse-ring p2"/><div className="pulse-ring p3"/><div className="pulse-core">⌁</div><span className="pulse-point point-a"/><span className="pulse-point point-b"/><span className="pulse-point point-c"/></div><div className="pulse-summary"><b>{shownStats.activeCameras ?? '—'}</b><span>active camera stations</span></div><Link to="/cameras" className="panel-foot-link">View camera network <span>→</span></Link></article></div>
-    <div className="section-heading recent-heading"><div><span className="eyebrow">LATEST FIELD ACTIVITY</span><h2>Recent observations</h2></div><Link to="/detections" className="view-all">All detections <span>→</span></Link></div>
-    <div className="dashboard-grid recent-grid"><article className="surface activity-surface"><div className="panel-heading"><h3>Wildlife detections</h3><span className="table-count">{offline?'DATA UNAVAILABLE':`${shownStats.recentDetections?.length || 0} RECENT`}</span></div><div className="activity-list">{(shownStats.recentDetections || []).slice(0,5).map((d,i)=><div className="activity-row" key={d.id}><div className={`species-symbol species-${i%4}`}>{['✳','⌁','◇','✧'][i%4]}</div><div className="activity-main"><b>{d.species}</b><small>{d.location || `Camera ${d.cameraId ?? '—'}`}</small></div><div className="activity-meta"><b>{d.confidence}%</b><small>{fmt(d.detectedAt)}</small></div></div>)}{!shownStats.recentDetections?.length&&<div className="empty-inline">{offline?'Detection records unavailable while backend is disconnected.':'No detections recorded yet.'}</div>}</div></article>
-    <article className="surface alert-surface"><div className="panel-heading"><h3>Alert activity</h3><Link to="/alerts" className="text-link">View all ↗</Link></div><div className="activity-list">{(shownStats.recentAlerts||[]).slice(0,5).map((a,i)=><div className="alert-row" key={a.id}><span className={`alert-mark alert-mark-${a.status?.toLowerCase()}`}>{a.status==='RESOLVED'?'✓':'!'}</span><div className="activity-main"><b>{a.alertType}</b><small>Alert {String(a.id).padStart(3,'0')}</small></div><span className={`status-tag status-${a.status?.toLowerCase()}`}>{a.status?.replace('_',' ')}</span></div>)}{!shownStats.recentAlerts?.length&&<div className="empty-inline">{offline?'Alert records unavailable while backend is disconnected.':'No alerts to report.'}</div>}</div><div className="alert-total"><span>Resolved incidents</span><b>{shownStats.resolvedAlerts ?? '—'}</b></div></article></div>
+function StationDashboard({ id, scope, user, onLogout }) {
+  const [view, setView] = useState('all');
+  const load = (name, wanted, fetcher) => useResource(wanted ? `${name}:${id}${scope}` : null, fetcher, POLL_MS);
+  const station = load('station', true, (options) => stationSource.getStation(id, options));
+  const info = station.data, products = info?.products || [];
+  // Data for a product the station does not have is never requested, so it can never be shown.
+  const hasVision = products.includes('vision'), hasFence = products.includes('fence');
+  const cameras = load('cameras', hasVision, (options) => stationSource.getCameras(id, options));
+  const detections = load('detections', hasVision, (options) => stationSource.getDetections(id, options));
+  const visionNodes = load('vision-nodes', hasVision, (options) => stationSource.getNodes(id, 'vision', options));
+  const fenceNodes = load('fence-nodes', hasFence, (options) => stationSource.getNodes(id, 'fence', options));
+  const alerts = load('alerts', products.length > 0, (options) => stationSource.getAlerts(id, options));
+  const streams = useStreams(id);
+
+  const showVision = hasVision && view !== 'fence', showFence = hasFence && view !== 'vision';
+  const shownAlerts = { ...alerts, data: alerts.data?.filter((alert) => !alert.product || products.includes(alert.product)) ?? null };
+  const offline = info?.status === 'offline';
+  const searchItems = [
+    ...(showVision ? cameras.data || [] : []).map((camera) => ({ key: camera.id, title: camera.id, detail: `Camera · ${camera.name || 'No name'}`, section: 'cameras' })),
+    ...(showVision ? detections.data?.items || [] : []).map((item) => ({ key: item.id, title: item.species, detail: `Detection · ${item.cameraId || 'Unknown camera'}`, section: 'detections' })),
+    ...[...(showVision ? visionNodes.data || [] : []), ...(showFence ? fenceNodes.data || [] : [])].map((node) => ({ key: node.id, title: node.id, detail: `${PRODUCT_NAMES[node.product]} node`, section: 'nodes' })),
+  ];
+  const shell = { user, onLogout, products, view, onView: setView, alerts: products.length ? shownAlerts : null, searchItems, dashboardPath: `/stations/${encodeURIComponent(id)}` };
+
+  if (!info) return <ConsoleShell {...shell}><section className="bs-panel bs-page-state">
+    {station.loading ? <LoadingRows rows={6}/> : <ErrorState error={station.error} title={station.error?.kind === 'not-found' ? `Base station ${id} was not found` : 'Base station not available'} onRetry={station.retry}><Link className="bs-button" to="/stations">All base stations</Link></ErrorState>}
+  </section></ConsoleShell>;
+
+  return <ConsoleShell {...shell}>
+    <div className="bs-crumbs">
+      <Link to={{ pathname: '/stations', search: scope }}><Icon name="back" size={20}/> All base stations</Link><span className="bs-divider"/>
+      <nav aria-label="Breadcrumb"><span>{view !== 'all' ? PRODUCT_NAMES[view] : products.map((key) => PRODUCT_NAMES[key]).join(' + ') || 'Product not available'}</span><Icon name="right" size={14}/><span>{info.region || 'Region not available'}</span><Icon name="right" size={14}/><h1>{info.id}</h1></nav>
+      <div className="bs-crumb-status"><b className={`bs-dot-label is-${{ online: 'ok', offline: 'bad', unknown: 'muted' }[info.status]}`}>{{ online: 'Online', offline: 'Offline', unknown: 'Status unknown' }[info.status]}</b><span className="bs-divider"/><span>Last sync: {ago(info.lastSyncAt) || 'not available'}</span>
+        {hasVision && hasFence && <button type="button" className="bs-button" onClick={() => setView(view === 'fence' ? 'all' : 'fence')}><Icon name={view === 'fence' ? 'back' : 'open'} size={18}/>{view === 'fence' ? 'SHOW BOTH' : 'OPEN IN FENCE'}</button>}</div>
+    </div>
+    {offline && <div className="bs-banner" role="alert"><Icon name="antenna" size={26}/><div><b>This base station is offline</b><span>Showing the last data it sent{ago(info.lastSyncAt) ? `, ${ago(info.lastSyncAt)}` : ''}. Live video is not available.</span></div></div>}
+    {station.error && <div className="bs-stale" role="status">{describeError(station.error).title}. Station details may be out of date. <button type="button" onClick={station.retry}>Try again</button></div>}
+
+    {!products.length ? <section className="bs-panel bs-page-state"><EmptyState title="No products on this base station" hint="It has no Zovive Vision or Zovive Fence access, so there is nothing to show."/></section> : <>
+      <div className="bs-stats">
+        {showVision && <Stat icon="camera" resource={cameras} label="Cameras" value={(rows) => rows.length} note={(rows) => { const online = rows.filter((row) => row.status === 'online').length; return <span className={`bs-dot-label is-${rows.length && online === rows.length ? 'ok' : 'warn'}`}>{online} online</span>; }}/>}
+        {showFence && <Stat icon="fence" resource={fenceNodes} label="Fence Nodes" value={(rows) => rows.length} note={(rows) => { if (rows.length && rows.every((row) => row.status === 'unknown')) return 'Status not available'; const ok = rows.filter((row) => row.status === 'ok').length; return <span className={`bs-dot-label is-${rows.length && ok === rows.length ? 'ok' : 'warn'}`}>{ok} OK</span>; }}/>}
+        <Stat icon="alert" tone="bad" resource={shownAlerts} label="Active Alerts" value={(rows) => rows.filter((row) => row.active && (view === 'all' || !row.product || row.product === view)).length} note={(rows, count) => (count ? 'Needs attention' : 'All clear')}/>
+        {showVision && <Stat icon="play" tone="info" resource={cameras} label="Live Streams" value={(rows) => rows.filter((row) => row.status === 'online' && (row.live || streams.state[row.id]?.url)).length} note={(rows) => `of ${rows.filter((row) => row.status === 'online').length} available`}/>}
+        {showVision && <Stat icon="paw" tone="ok" resource={detections} label="Detections Today" value={(data) => data.todayCount} note={() => 'Since midnight'}/>}
+      </div>
+      {showVision && <Cameras resource={cameras} streams={streams} offline={offline}/>}
+      <div className={`bs-columns ${showVision ? '' : 'is-single'}`}>
+        {showVision && <Detections resource={detections}/>}
+        <section className="bs-panel" id="nodes"><div className="bs-panel-head"><h2>Node Health</h2></div><div className={`bs-node-groups ${showVision && showFence ? 'is-both' : ''}`}>
+          {showVision && <NodeGroup product="vision" resource={visionNodes}/>}{showFence && <NodeGroup product="fence" resource={fenceNodes}/>}
+        </div></section>
+      </div>
+      <StationMap cameras={showVision ? cameras.data : undefined} fenceNodes={showFence ? fenceNodes.data : undefined} detections={showVision ? detections.data?.items ?? null : undefined}
+        alerts={shownAlerts.data?.filter((row) => row.active && (view === 'all' || !row.product || row.product === view)) ?? null}/>
+    </>}
+    <section className="bs-panel bs-system" id="system" aria-label="System health">
+      <div><Icon name="link" size={28}/><span>VPN · {info.system.vpn ? <b className={info.system.vpn === 'connected' ? 'is-ok' : 'is-bad'}>{info.system.vpn === 'connected' ? 'Connected' : 'Disconnected'}</b> : <em>Not available</em>}</span></div>
+      <div><Icon name="gauge" size={28}/><span>Bandwidth · {info.system.bandwidthMbps !== null ? `${info.system.bandwidthMbps} Mbps` : <em>Not available</em>}</span></div>
+      <div><Icon name="database" size={28}/><span>Last upload · {ago(info.system.lastUploadAt) || <em>Not available</em>}</span></div>
+      <div><Icon name="clock" size={28}/><span>Station uptime · {uptime(info.system.uptimeSeconds) || <em>Not available</em>}</span></div>
+    </section>
+  </ConsoleShell>;
+}
+
+function Stat({ icon, tone = '', resource, label, value, note }) {
+  const { data, loading } = resource;
+  const count = data === null ? null : value(data);
+  return <article className={`bs-panel bs-stat is-${tone}`}><span className="bs-stat-icon"><Icon name={icon} size={34}/></span><div><strong>{count ?? (loading && data === null ? '…' : '—')}</strong><span>{label}</span><small>{count === null ? (loading && data === null ? 'Loading' : 'Not available') : note(data, count)}</small></div></article>;
+}
+
+/** Streams the user has started, by camera id: { busy } | { url } | { error }. */
+function useStreams(stationId) {
+  const [state, setState] = useState({}), controller = useRef(null);
+  useEffect(() => { controller.current = new AbortController(); return () => controller.current.abort(); }, []);
+  const set = (cameraId, value) => setState((old) => ({ ...old, [cameraId]: value }));
+  const start = async (cameraId) => {
+    const { signal } = controller.current;
+    set(cameraId, { busy: true });
+    try { const { streamUrl } = await stationSource.startStream(stationId, cameraId, { signal }); if (!signal.aborted) set(cameraId, { url: streamUrl }); }
+    catch (error) { if (!signal.aborted) set(cameraId, { error }); }
+  };
+  return { state, start, fail: (cameraId) => set(cameraId, { error: new Error('Playback failed') }) };
+}
+
+function Cameras({ resource, streams, offline }) {
+  const [all, setAll] = useState(false);
+  const rows = resource.data || [], shown = all ? rows : rows.slice(0, CAMERAS_SHOWN);
+  const canStart = offline ? [] : shown.filter((camera) => camera.status === 'online' && !camera.live && !streams.state[camera.id]?.url && !streams.state[camera.id]?.busy);
+  return <section className="bs-panel" id="cameras"><div className="bs-panel-head"><h2>Cameras</h2>
+    {rows.length > 0 && <div className="bs-head-actions">{rows.length > CAMERAS_SHOWN && <button type="button" className="bs-button" onClick={() => setAll(!all)}>{all ? 'Show less' : `+${rows.length - CAMERAS_SHOWN} more`}</button>}<button type="button" className="bs-button is-primary" disabled={!canStart.length} title="Start every online camera shown below" onClick={() => canStart.forEach((camera) => streams.start(camera.id))}><Icon name="play" size={20}/>GO LIVE</button></div>}</div>
+    <Resource resource={resource} what="Cameras" rows={4} empty={{ title: 'No cameras yet', hint: 'Cameras connected to this base station will appear here.' }}>{() => <div className="bs-cameras">{shown.map((camera) => <CameraTile key={camera.id} camera={camera} stream={streams.state[camera.id]} onStart={() => streams.start(camera.id)} onFail={() => streams.fail(camera.id)} offline={offline}/>)}</div>}</Resource>
   </section>;
 }
 
-function FieldOverview({stats,offline}) {
-  const [cameras,setCameras]=useState([]),[alerts,setAlerts]=useState([]),[selected,setSelected]=useState(''),[zoom,setZoom]=useState(1),[error,setError]=useState(''),[selectedMarker,setSelectedMarker]=useState(null),[terrainVisible,setTerrainVisible]=useState(false);
-  const terrainRef=useRef(null),liveRef=useRef(null),[full,setFull]=useState(false);
-  useEffect(()=>{let alive=true;Promise.all([api.cameras(),api.alerts()]).then(([c,a])=>{if(!alive)return;setCameras(c);setAlerts(a);if(c.length)setSelected(String(c[0].id));}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[]);
-  useEffect(()=>{const node=terrainRef.current;if(!node){setTerrainVisible(true);return}if(!('IntersectionObserver'in window)){setTerrainVisible(true);return}const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){setTerrainVisible(true);observer.disconnect()}},{rootMargin:'220px'});observer.observe(node);return()=>observer.disconnect()},[]);
-  const camera=cameras.find(c=>String(c.id)===selected),online=cameras.filter(c=>c.status==='ACTIVE').length,openAlerts=alerts.filter(a=>a.status!=='RESOLVED').length;
-  const markers=useMemo(()=>[
-    ...cameras.map(c=>({type:'camera',label:c.cameraName,status:c.status,detail:c.location||'Location unavailable'})),
-    ...(stats.recentDetections||[]).map(d=>({type:'detection',label:d.species,status:'RECORDED',detail:`${d.confidence}% confidence · Camera ${d.cameraId??'—'}`})),
-    ...alerts.filter(a=>a.status!=='RESOLVED').map(a=>({type:'alert',label:a.alertType,status:a.status,detail:`Alert ${a.id}`})),
-  ],[cameras,stats.recentDetections,alerts]);
-  const selectMarker=useCallback(marker=>setSelectedMarker(marker),[]);
-  const toggleFullscreen=async(ref)=>{if(ref===terrainRef)setTerrainVisible(true);try{if(document.fullscreenElement){await document.exitFullscreen();setFull(false)}else if(ref.current){await ref.current.requestFullscreen();setFull(true)}}catch{/* Fullscreen is optional; panel remains usable. */}};
-  useEffect(()=>{const sync=()=>setFull(Boolean(document.fullscreenElement));document.addEventListener('fullscreenchange',sync);return()=>document.removeEventListener('fullscreenchange',sync)},[]);
-  return <div className="dashboard-grid field-overview-grid">
-    <article className="surface live-preview-card" ref={liveRef}><div className="panel-heading"><div className="heading-with-icon"><span className="section-glyph">◉</span><h3>Live monitoring</h3></div><span className="prototype-feed-tag"><i/> PROTOTYPE CLIP · NOT LIVE</span></div><div className="live-preview-screen prototype-video-screen"><video className="prototype-wildlife-video" src="/videos/tiger-forest-prototype.mp4" poster="/images/zovive-tiger-hero.png" autoPlay muted loop playsInline controls preload="metadata" aria-label="Prototype stock video of a tiger walking in a forest; not a live camera feed"/><div className="preview-feed-label">DEMO WILDLIFE CAMERA · TIGER</div><div className="preview-bottom"><span>Stock footage · <a href="https://www.pexels.com/video/tiger-walking-outdoors-7546547/" target="_blank" rel="noreferrer">John Foster Rossi / Pexels ↗</a></span><button className="preview-fullscreen" onClick={()=>toggleFullscreen(liveRef)} aria-label={full?'Exit fullscreen':'View preview fullscreen'}>{full?'⤢':'⛶'}</button></div></div><div className="preview-controls"><label><span>CAMERA</span><select value={selected} onChange={e=>setSelected(e.target.value)} disabled={!cameras.length}><option value="">{cameras.length?'Select camera':'No cameras registered'}</option>{cameras.map(c=><option key={c.id} value={c.id}>{c.cameraName} · {c.status}</option>)}</select></label><span className="camera-status prototype-camera-status"><i/>DEMO VIDEO</span></div><div className="prototype-note">Prototype wildlife footage is for UI demonstration only and is not connected to a field camera.</div>{error&&<div className="field-error">Could not load camera and alert records: {error}</div>}</article>
-    <article className="surface terrain-card" ref={terrainRef}><div className="panel-heading"><div className="heading-with-icon"><span className="section-glyph">♧</span><div><h3>3D monitoring terrain</h3><small>Interactive illustration · marker positions are not geographic</small></div></div><button className="terrain-expand" onClick={()=>toggleFullscreen(terrainRef)} aria-label={full?'Exit fullscreen':'Expand terrain'}>{full?'⤢':'⛶'}</button></div><div className="terrain-viewport">{terrainVisible?<Suspense fallback={<div className="terrain-loading">Building forest terrain…</div>}><ForestTerrain3D markers={markers} zoom={zoom} onMarkerSelect={selectMarker}/></Suspense>:<div className="terrain-loading">3D forest view loads when in view</div>}<div className="terrain-watermark">ILLUSTRATIVE TERRAIN<br/>NO GEOGRAPHIC COORDINATES</div><div className="zoom-controls"><button onClick={()=>{setTerrainVisible(true);setZoom(v=>Math.min(1.35,v+.1))}} aria-label="Zoom in" disabled={zoom>=1.35}>+</button><button onClick={()=>{setTerrainVisible(true);setZoom(v=>Math.max(.8,v-.1))}} aria-label="Zoom out" disabled={zoom<=.8}>−</button><button onClick={()=>setZoom(1)} aria-label="Reset zoom">◎</button></div></div>{selectedMarker&&<div className="terrain-selection"><i className={`marker-${selectedMarker.type}`}/><b>{selectedMarker.label}</b><span>{selectedMarker.detail}</span><small>Illustrative marker position</small><button onClick={()=>setSelectedMarker(null)} aria-label="Clear selected terrain marker">×</button></div>}<div className="terrain-legend"><div><i className="legend-camera"/><span><b>{offline?'—':online}</b> cameras</span></div><div><i className="legend-detection"/><span><b>{offline?'—':stats.recentDetections?.length||0}</b> detections</span></div><div><i className="legend-alert"/><span><b>{offline?'—':openAlerts}</b> open alerts</span></div></div></article>
-  </div>
+function CameraTile({ camera, stream = {}, onStart, onFail, offline }) {
+  const [badImage, setBadImage] = useState(null);
+  const online = camera.status === 'online' && !offline;
+  const streamUrl = online && !stream.error ? stream.url || (camera.live ? camera.streamUrl : null) : null;
+  const live = online && !stream.error && (camera.live || Boolean(streamUrl));
+  const image = camera.snapshotUrl && camera.snapshotUrl !== badImage ? camera.snapshotUrl : null;
+  let body;
+  if (!online) body = <div className="bs-tile-state"><Icon name="antenna" size={48}/><b className="is-bad">{camera.status === 'unknown' && !offline ? 'Status not available' : 'Camera offline'}</b><span>{ago(camera.lastSeenAt) ? `Last seen ${ago(camera.lastSeenAt)}` : 'Last seen time not available'}</span></div>;
+  else body = <>
+    {streamUrl ? <video src={streamUrl} poster={image || undefined} autoPlay muted loop playsInline onError={onFail} aria-label={`Video from ${camera.id}`}/> : image ? <img src={image} alt={`Latest picture from ${camera.id}`} onError={() => setBadImage(image)}/> : !stream.error && <div className="bs-tile-state is-behind"><Icon name="camera" size={40}/><span>No picture available</span></div>}
+    {!live && <div className={`bs-tile-action ${image ? 'is-dim' : ''}`}>{stream.error && <span role="alert"><b>Live video could not start</b></span>}<button type="button" className="bs-button is-primary" disabled={stream.busy} onClick={onStart}><Icon name="play" size={18}/>{stream.busy ? 'Connecting…' : stream.error ? 'Try again' : 'Go live'}</button></div>}
+  </>;
+  return <article className={`bs-tile ${live && camera.tracking ? 'is-tracking' : ''}`}>{body}
+    {online && <div className="bs-tags">{live ? <><b className="is-live">LIVE</b>{camera.tracking && <b>TRACKING</b>}</> : image && <b>SNAPSHOT{ago(camera.snapshotAt) ? ` · ${ago(camera.snapshotAt)}` : ''}</b>}</div>}
+    <footer><span>{camera.id} · {camera.name || 'Name not available'}</span>{live && camera.tracking && <i className="bs-rec" title="Tracking an animal"/>}<Signal level={online ? camera.signal : 0}/></footer></article>;
+}
+
+function Detections({ resource }) {
+  const [all, setAll] = useState(false);
+  const total = resource.data?.items.length || 0;
+  return <section className="bs-panel" id="detections"><div className="bs-panel-head"><h2>Detections</h2>{total > ROWS_SHOWN && <button type="button" className="bs-link" onClick={() => setAll(!all)}>{all ? 'Show less' : 'View all'}</button>}</div>
+    <Resource resource={resource} what="Detections" isEmpty={(data) => !data.items.length} empty={{ title: 'No detections yet', hint: 'Animals seen by the cameras will appear here.' }}>{(data) => <div className="bs-detections">{data.items.slice(0, all ? undefined : ROWS_SHOWN).map((item) => <details key={item.id}><summary><Thumb url={item.imageUrl}/><span><b>{item.species} · <em>{item.confidence === null ? '—' : `${Math.round(item.confidence)}%`}</em></b><small>{item.cameraId || 'Unknown camera'} · {clock(item.detectedAt) || 'Time not available'}</small></span><Icon name="right" size={18}/></summary>
+      <dl><dt>Record</dt><dd>{item.id}</dd><dt>Detected</dt><dd>{item.detectedAt && ago(item.detectedAt) ? `${new Date(item.detectedAt).toLocaleString()} (${ago(item.detectedAt)})` : 'Not available'}</dd><dt>Confidence</dt><dd>{item.confidence === null ? 'Not available' : `${item.confidence}%`}</dd><dt>Picture</dt><dd>{item.imageUrl ? 'Available' : 'Not available'}</dd></dl></details>)}</div>}</Resource>
+  </section>;
+}
+
+function Thumb({ url }) {
+  const [bad, setBad] = useState(null);
+  return <span className="bs-thumb">{url && url !== bad ? <img src={url} alt="" onError={() => setBad(url)}/> : <Icon name="paw" size={26}/>}</span>;
+}
+
+const NODE_STATUS = { ok: ['OK', 'ok'], 'no-heartbeat': ['NO HEARTBEAT', 'bad'], 'antenna-weak': ['ANTENNA WEAK', 'warn'], unknown: ['NOT AVAILABLE', 'muted'] };
+function NodeGroup({ product, resource }) {
+  return <div className="bs-nodes"><h3><Icon name={product === 'fence' ? 'fence' : 'camera'} size={18}/>{product === 'fence' ? 'Fence nodes' : 'Camera nodes'}</h3>
+    <Resource resource={resource} what={product === 'fence' ? 'Fence nodes' : 'Camera nodes'} empty={{ title: 'No nodes yet', hint: `${PRODUCT_NAMES[product]} nodes will appear here.` }}>{(rows) => <ul>{rows.map((node) => { const [label, tone] = NODE_STATUS[node.status]; return <li key={node.id} className={`is-${tone}`} title={`Last heartbeat: ${ago(node.lastHeartbeatAt) || 'not available'}`}><span>{node.id}{product === 'fence' && <small>{node.voltageKv === null ? '— kV' : `${node.voltageKv} kV`}</small>}</span><svg viewBox="0 0 120 24" aria-hidden="true"><path d={tone === 'ok' || tone === 'warn' ? 'M0 12h32l5-3 4 3 4-10 6 19 4-11 5 4 8-5 6 3h46' : 'M0 12h120'}/></svg><b className={`bs-dot-label is-${tone}`}>{label}</b></li>; })}</ul>}</Resource>
+  </div>;
 }

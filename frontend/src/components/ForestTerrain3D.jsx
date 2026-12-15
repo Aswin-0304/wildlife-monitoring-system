@@ -106,7 +106,7 @@ export default function ForestTerrain3D({markers=[],zoom=1,onMarkerSelect}){
     visibleMarkers.forEach((marker,index)=>{
       const angle=index*2.39996,rad=.42+(index%5)*.31;
       const x=Math.cos(angle)*rad,z=Math.sin(angle)*rad*.68,y=terrainSurface(x,z);
-      const color=marker.type==='alert'?'#ff746b':marker.type==='detection'?'#f0b763':marker.status==='ACTIVE'?'#9aff89':'#98a39b';
+      const color=marker.type==='alert'?'#ff746b':marker.type==='detection'?'#f0b763':marker.type==='fence'&&marker.status==='ACTIVE'?'#45a3ff':marker.status==='ACTIVE'?'#9aff89':'#98a39b';
       const group=new THREE.Group();group.position.set(x,y+.04,z);group.userData.marker=marker;
       const pin=new THREE.Mesh(new THREE.CylinderGeometry(.012,.018,.28,7),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.35}));pin.position.y=.14;group.add(pin);
       const orb=new THREE.Mesh(new THREE.SphereGeometry(.075,12,10),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.8,roughness:.28}));orb.position.y=.31;group.add(orb);
