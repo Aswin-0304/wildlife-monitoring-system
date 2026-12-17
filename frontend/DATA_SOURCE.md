@@ -1,11 +1,15 @@
 # Switching the dashboard from mock data to real data
 
-The dashboard and the base-station list ask `src/services/stations/index.js` for data. That file picks one of two sources with the same functions:
+The company dashboard, the station dashboard and the base-station list ask `src/services/stations/index.js` for data. That file picks one of two sources with the same functions:
 
 | Setting | Source | Data |
 |---|---|---|
 | `VITE_STATION_DATA_SOURCE=mock` (default) | `mockSource.js` | Sample data |
 | `VITE_STATION_DATA_SOURCE=api` | `apiSource.js` | The data provider's service |
+
+`VITE_STATION_DATA_SOURCE=none` shows "Data not connected yet" instead.
+
+**Before the real launch:** the published site shows sample data for now, marked "Mock data". Switch it to `api` (or `none`), because the SRS forbids sample values in the final product (FR-DSH-005).
 
 The screens do not change when you switch.
 
@@ -16,13 +20,19 @@ The screens do not change when you switch.
 
    | Data | Request |
    |---|---|
+   | Company totals (Executive Admin) | `GET /overview` |
+   | Alerts in all forests | `GET /alerts` |
+   | Events in all forests | `GET /events` |
+   | Repairs | `GET /repairs` |
    | All base stations | `GET /stations` |
    | One base station | `GET /stations/{id}` |
    | Cameras | `GET /stations/{id}/cameras` |
    | Alerts | `GET /stations/{id}/alerts` |
    | Detections | `GET /stations/{id}/detections` |
    | Camera or fence nodes | `GET /stations/{id}/nodes?product=vision` or `fence` |
+   | Fence power, wire break, sectors, wire position | `GET /stations/{id}/fence` |
    | Start live video | `POST /stations/{id}/cameras/{cameraId}/stream` |
+   | Stop live video | `DELETE /stations/{id}/cameras/{cameraId}/stream` |
 
 3. **Match the field names** in `src/services/stations/mappers.js`. The expected shapes are listed at the top of the file. If the provider sends `camera_label` instead of `name`, change only the `raw` side:
 
@@ -46,7 +56,10 @@ To go back, set `VITE_STATION_DATA_SOURCE=mock` and restart.
 - **Keys and passwords:** never put them in the frontend or in a `VITE_` setting, because anyone can read them in the browser. If the provider needs a key, have the Spring Boot backend call the provider, and point `VITE_STATION_API_URL` at our backend. The ZOVIVE login cookie is sent only to our own backend.
 - **Browser access (CORS):** if the browser calls the provider directly, they must allow our website's address.
 - **Live video:** the player handles addresses a browser can play directly, such as MP4. RTSP does not work in browsers, and HLS or WebRTC needs a small addition to the player.
-- **Map positions:** the 3D map places markers for illustration only. Real locations need coordinates for each camera and node.
+- **Map positions:** each station, camera and node needs `location: { lat, lng }`. Anything without one is counted under the map instead of drawn.
+- **Map background:** the street map comes from OpenStreetMap and the satellite view from Esri. Agree on a licensed map service before launch. `VITE_MAP_TILES_URL` and `VITE_MAP_TILES_CREDIT` replace the street map.
+- **Access:** the server must check each account's role and forests on every request. The screens only hide what a role may not use.
+- **Unattended video:** the page stops a stream after 5 minutes. The server should do the same in case the browser closes.
 - **Products:** each station must list its products, `vision`, `fence` or both. This decides what is shown.
 
 ## What each station shows
@@ -54,9 +67,9 @@ To go back, set `VITE_STATION_DATA_SOURCE=mock` and restart.
 | Products | Shown |
 |---|---|
 | `vision` | Cameras, live streams, detections and camera nodes. Fence data is neither requested nor shown. |
-| `fence` | Fence nodes |
+| `fence` | Fence power, sectors and fence nodes |
 | both | Everything, with camera and fence nodes side by side |
 
 ## Previewing error screens
 
-In mock mode, use the "Mock data" menu or add `?scenario=` to the address: `partial`, `empty`, `cameras-down`, `fence-down`, `offline` or `down`. The sample data and situations are in `mockSource.js`.
+In mock mode, use the "Mock data" menu or add `?scenario=` to the address: `wire-cut`, `calm`, `partial`, `empty`, `cameras-down`, `fence-down`, `offline` or `down`. The sample data and situations are in `mockSource.js`.

@@ -8,6 +8,7 @@ export class StationDataError extends Error {
 }
 
 const COPY = {
+  'not-connected': ['Data not connected yet', 'Information from the forest will appear here once the data service is connected.'],
   network: ['Cannot reach the data service', 'Check the connection, then try again.'],
   timeout: ['The data service is too slow', 'It did not answer in time. Try again in a moment.'],
   unauthorized: ['Data service sign-in failed', 'The connection to the data provider needs to be renewed.'],

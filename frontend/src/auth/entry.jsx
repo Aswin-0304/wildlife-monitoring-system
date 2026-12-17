@@ -14,7 +14,7 @@ export function useWorkspaceReady(ready, complete = true) {
   useEffect(() => { if (ready) report(complete ? 'ready' : 'partial'); }, [ready, complete, report]);
 }
 
-/** True once the way in has finished. Heavy work that is not needed for the first screen (the 3D map) waits for it. */
+/** True once the way in has finished. Heavy work that is not needed for the first screen (the map) waits for it. */
 export const useEntrySettled = () => useContext(EntryContext).settled;
 
 /** Put inside a Suspense boundary: reports the page as open once its code has loaded. */

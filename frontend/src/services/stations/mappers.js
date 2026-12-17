@@ -2,12 +2,24 @@
 // this is the file to change: only the `raw.…` side. Missing values become null, and the screens show them as "—" or
 // "Not available".
 //
-// Station    { id, name, region, products: ('vision'|'fence')[], status: 'online'|'offline'|'unknown', lastSyncAt,
-//              system: { vpn: 'connected'|'disconnected'|null, bandwidthMbps, lastUploadAt, uptimeSeconds } }
-// Camera     { id, name, status: 'online'|'offline'|'unknown', live, tracking, streamUrl, snapshotUrl, snapshotAt, lastSeenAt, signal: 0-3 }
-// Alert      { id, product, title, detail, severity: 'critical'|'warning', active, createdAt }
+// Station    { id, name, forestId, forestName, products: ('vision'|'fence')[], status: 'online'|'offline'|'unknown',
+//              signal: 0-3, lastSyncAt, location, system: { network: 'connected'|'weak'|'disconnected'|null, uploadMbps,
+//              uptimeSeconds, storageUsedPercent, temperatureC } }
+// Camera     { id, name, status: 'online'|'offline'|'unknown', live (someone is already watching), snapshotUrl,
+//              snapshotAt, lastSeenAt, signal: 0-3, location }
+// Alert      { id, product, title, detail, severity: 'critical'|'warning', active, createdAt, stationId, forestName }
 // Detections { todayCount, items: [{ id, species, confidence: 0-100, cameraId, detectedAt, imageUrl }] }
-// Node       { id, product, status: 'ok'|'no-heartbeat'|'antenna-weak'|'unknown', lastHeartbeatAt, voltageKv }
+// Node       { id, product, status: 'ok'|'weak-signal'|'not-responding'|'unknown', lastHeartbeatAt, signal, location,
+//              vision only: parts: { camera, computer, antenna, power: 'ok'|'warning'|'failed'|'unknown' },
+//              batteryPercent, charging: true|false|null }
+// Fence      { outgoingKv, returnKv, breakDistanceM (null when the wire is whole), line: [lat, lng][],
+//              sectors: [{ id, name, status: 'ok'|'warning'|'fault'|'unknown' }] }
+// Overview   { forests: [{ id, name }], openRepairs, activeUsers, storageUsedPercent,
+//              cameras: { online, total }, nodes: { online, total } }
+// Event      { id, product, stationId, forestName, at, species, confidence, breakDistanceM, title }
+// Repair     { id, product, stationId, forestName, hardware: 'fence-node'|'camera-node'|null, unitId, title, severity: 'high'|'medium'|'low'|null,
+//              status: 'open'|'dispatched'|'in-progress'|'resolved'|'unknown', technician, updatedAt }
+// location is { lat, lng } in decimal degrees, or null.
 // Times are ISO 8601 strings.
 import { StationDataError } from './errors.js';
 
@@ -33,18 +45,29 @@ const list = (raw, name) => {
   return raw;
 };
 
+const point = (raw) => {
+  const lat = number(raw?.lat), lng = number(raw?.lng);
+  return lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+};
+const percent = (value) => { const found = number(value); return found === null ? null : Math.min(100, Math.max(0, Math.round(found))); };
+const tally = (raw) => ({ online: number(raw?.online), total: number(raw?.total) });
+
 export const toStation = (raw) => ({
   id: id(raw),
   name: text(raw.name),
-  region: text(raw.region),
+  forestId: text(raw.forestId),
+  forestName: text(raw.forestName),
   products: Array.isArray(raw.products) ? ['vision', 'fence'].filter((p) => raw.products.some((value) => String(value).toLowerCase() === p)) : [],
   status: oneOf(raw.status, ['online', 'offline'], 'unknown'),
+  signal: number(raw.signal),
   lastSyncAt: text(raw.lastSyncAt),
+  location: point(raw.location),
   system: {
-    vpn: oneOf(raw.system?.vpn, ['connected', 'disconnected'], null),
-    bandwidthMbps: number(raw.system?.bandwidthMbps),
-    lastUploadAt: text(raw.system?.lastUploadAt),
+    network: oneOf(raw.system?.network, ['connected', 'weak', 'disconnected'], null),
+    uploadMbps: number(raw.system?.uploadMbps),
     uptimeSeconds: number(raw.system?.uptimeSeconds),
+    storageUsedPercent: percent(raw.system?.storageUsedPercent),
+    temperatureC: number(raw.system?.temperatureC),
   },
 });
 
@@ -53,12 +76,11 @@ export const toCamera = (raw) => ({
   name: text(raw.name),
   status: oneOf(raw.status, ['online', 'offline'], 'unknown'),
   live: raw.live === true,
-  tracking: raw.tracking === true,
-  streamUrl: url(raw.streamUrl),
   snapshotUrl: url(raw.snapshotUrl),
   snapshotAt: text(raw.snapshotAt),
   lastSeenAt: text(raw.lastSeenAt),
   signal: number(raw.signal),
+  location: point(raw.location),
 });
 
 export const toAlert = (raw) => ({
@@ -69,6 +91,8 @@ export const toAlert = (raw) => ({
   severity: oneOf(raw.severity, ['critical', 'warning'], 'warning'),
   active: raw.active !== false,
   createdAt: text(raw.createdAt),
+  stationId: text(raw.stationId),
+  forestName: text(raw.forestName),
 });
 
 export const toDetection = (raw) => ({
@@ -80,17 +104,63 @@ export const toDetection = (raw) => ({
   imageUrl: url(raw.imageUrl),
 });
 
+const PART = ['ok', 'warning', 'failed'];
 export const toNode = (product) => (raw) => ({
   id: id(raw),
   product,
-  status: oneOf(raw.status, ['ok', 'no-heartbeat', 'antenna-weak'], 'unknown'),
+  status: oneOf(raw.status, ['ok', 'weak-signal', 'not-responding'], 'unknown'),
   lastHeartbeatAt: text(raw.lastHeartbeatAt),
-  voltageKv: number(raw.voltageKv),
+  signal: number(raw.signal),
+  location: point(raw.location),
+  ...(product === 'vision' && {
+    parts: Object.fromEntries(['camera', 'computer', 'antenna', 'power'].map((name) => [name, oneOf(raw.parts?.[name], PART, 'unknown')])),
+    batteryPercent: percent(raw.batteryPercent),
+    charging: typeof raw.charging === 'boolean' ? raw.charging : null,
+  }),
+});
+
+export const toFence = (raw) => {
+  if (!raw || typeof raw !== 'object') throw new StationDataError('not-found', 'fence is missing');
+  return {
+    outgoingKv: number(raw.outgoingKv),
+    returnKv: number(raw.returnKv),
+    breakDistanceM: number(raw.breakDistanceM),
+    line: (Array.isArray(raw.line) ? raw.line : []).map((pair) => point({ lat: pair?.[0], lng: pair?.[1] })).filter(Boolean).map(({ lat, lng }) => [lat, lng]),
+    sectors: (Array.isArray(raw.sectors) ? raw.sectors : []).map((row) => ({ id: id(row), name: text(row.name), status: oneOf(row.status, ['ok', 'warning', 'fault'], 'unknown') })),
+  };
+};
+
+export const toOverview = (raw) => ({
+  forests: list(raw?.forests, 'forests').map((row) => ({ id: id(row), name: text(row.name) })),
+  openRepairs: number(raw.openRepairs),
+  activeUsers: number(raw.activeUsers),
+  storageUsedPercent: percent(raw.storageUsedPercent),
+  cameras: tally(raw.cameras),
+  nodes: tally(raw.nodes),
+});
+
+export const toEvent = (raw) => ({
+  id: id(raw),
+  product: oneOf(raw.product, ['vision', 'fence'], null),
+  stationId: text(raw.stationId),
+  forestName: text(raw.forestName),
+  at: text(raw.at),
+  title: text(raw.title),
+  species: text(raw.species),
+  confidence: percent(raw.confidence),
+  breakDistanceM: number(raw.breakDistanceM),
 });
 
 export const toStations = (raw) => list(raw, 'stations').map(toStation);
 export const toCameras = (raw) => list(raw, 'cameras').map(toCamera);
 export const toAlerts = (raw) => list(raw, 'alerts').map(toAlert);
+export const toEvents = (raw) => list(raw, 'events').map(toEvent).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+export const toRepairs = (raw) => list(raw, 'repairs').map((row) => ({
+  id: id(row), product: oneOf(row.product, ['vision', 'fence'], null), stationId: text(row.stationId), forestName: text(row.forestName),
+  hardware: oneOf(row.hardware, ['fence-node', 'camera-node'], null), unitId: text(row.unitId), title: text(row.title) || 'Repair',
+  severity: oneOf(row.severity, ['high', 'medium', 'low'], null), status: oneOf(row.status, ['open', 'dispatched', 'in-progress', 'resolved'], 'unknown'),
+  technician: text(row.technician), updatedAt: text(row.updatedAt),
+}));
 export const toNodes = (raw, product) => list(raw, 'nodes').map(toNode(product));
 export const toDetections = (raw) => ({ todayCount: number(raw?.todayCount), items: list(raw?.items, 'detections').map(toDetection) });
 export const toStream = (raw) => {
