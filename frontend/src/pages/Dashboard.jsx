@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
+import { useWorkspaceReady } from '../auth/entry.jsx';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
 import Icon from '../components/station/Icon.jsx';
 import { EmptyState, ErrorState, LoadingRows, PRODUCT_NAMES, Resource, Signal, ago, clock, uptime } from '../components/station/parts.jsx';
@@ -15,6 +16,7 @@ export default function Dashboard({ user, onLogout }) {
   const { stationId } = useParams(), { search } = useLocation();
   const stations = useResource(stationId ? null : `stations${search}`, (options) => stationSource.listStations(options));
   const id = stationId || stations.data?.[0]?.id;
+  useWorkspaceReady(!id && Boolean(stations.data || stations.error), !stations.error);
   if (id) return <StationDashboard key={id + search} id={id} scope={search} user={user} onLogout={onLogout}/>;
   return <ConsoleShell user={user} onLogout={onLogout}><section className="bs-panel bs-page-state">
     {stations.error ? <ErrorState error={stations.error} title="Dashboard not available" onRetry={stations.retry}/> : stations.data ? <EmptyState title="No base stations yet" hint="Base stations you can access will appear here."/> : <LoadingRows rows={6}/>}
@@ -34,6 +36,9 @@ function StationDashboard({ id, scope, user, onLogout }) {
   const fenceNodes = load('fence-nodes', hasFence, (options) => stationSource.getNodes(id, 'fence', options));
   const alerts = load('alerts', products.length > 0, (options) => stationSource.getAlerts(id, options));
   const streams = useStreams(id);
+  // The first screen is ready when every panel has its data or its error.
+  const panels = [hasVision && cameras, hasVision && detections, hasVision && visionNodes, hasFence && fenceNodes, products.length > 0 && alerts].filter(Boolean);
+  useWorkspaceReady(info ? panels.every((panel) => panel.data || panel.error) : Boolean(station.error), !station.error && panels.every((panel) => !panel.error));
 
   const showVision = hasVision && view !== 'fence', showFence = hasFence && view !== 'vision';
   const shownAlerts = { ...alerts, data: alerts.data?.filter((alert) => !alert.product || products.includes(alert.product)) ?? null };

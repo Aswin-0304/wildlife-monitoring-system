@@ -3,11 +3,69 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#07130e" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Wildlife Monitoring and Alert Management</title>
+    <title>ZOVIVE · Wildlife Intelligence</title>
+    <!-- The loading screen lives here, not in the app bundle, so it is the very first thing painted (never a white page).
+         The app only switches its state and status text (src/components/FieldLoader.jsx). Everything that moves uses
+         transform or opacity, so it keeps moving while the dashboard is being built. -->
+    <style>
+      html{background:#07130e}
+      .field-loader{position:fixed;inset:0 auto 0 0;width:100vw;z-index:70;display:grid;place-items:center;overflow:hidden;visibility:visible;opacity:.996;color:#eef4ea;text-align:center;
+        font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:radial-gradient(85% 70% at 50% 44%,#133324 0,#0b2017 46%,#07130e 100%)}
+      .field-loader[data-over=forest]{background:radial-gradient(60% 60% at 50% 48%,rgba(4,18,12,.84),rgba(3,14,10,.68) 60%,rgba(2,11,8,.56));transition:opacity .34s ease .3s}
+      .field-loader[data-state=leave]{opacity:0;pointer-events:none;transition:opacity .42s ease}
+      .field-loader[data-state=leave] .fl-status span{animation:none}
+      .field-loader[data-state=off]{opacity:0;visibility:hidden;pointer-events:none;transition:none}
+      .field-loader[data-state=off] *{animation:none!important}
+      .fl-body{position:relative;display:grid;justify-items:center;padding:24px;animation:fl-in .5s ease .45s both}
+      .fl-frond{position:relative;width:72px;height:99px;margin-bottom:20px}
+      .fl-frond svg{display:block;width:72px;height:99px;fill:#7ed9a2}
+      .fl-frond>svg{opacity:.2}
+      .fl-grow{position:absolute;inset:0;overflow:hidden;animation:fl-grow 2.8s cubic-bezier(.45,.05,.35,1) infinite}
+      .fl-grow svg{animation:fl-hold 2.8s cubic-bezier(.45,.05,.35,1) infinite}
+      .fl-name{margin:0;font-size:19px;font-weight:700;letter-spacing:7px;text-indent:7px}
+      .fl-status{min-height:22px;margin:13px 0 0;color:#b9cdbb;font-size:14px;line-height:22px}
+      .fl-status span{display:inline-block;animation:fl-in .35s ease both}
+      .fl-note{max-width:330px;min-height:40px;margin:8px 0 0;color:#8fa794;font-size:12.5px;line-height:20px}
+      .fl-mote{position:absolute;bottom:-8px;border-radius:50%;background:#d9f5b8;opacity:0;animation:fl-mote linear infinite}
+      @keyframes fl-in{from{opacity:0}to{opacity:1}}
+      @keyframes fl-grow{0%{transform:translateY(100%);opacity:1}62%,78%{transform:none;opacity:1}100%{transform:none;opacity:0}}
+      @keyframes fl-hold{0%{transform:translateY(-100%)}62%,100%{transform:none}}
+      @keyframes fl-mote{0%{transform:translate3d(0,0,0);opacity:0}14%{opacity:.5}70%{opacity:.34}100%{transform:translate3d(26px,-88vh,0);opacity:0}}
+      @media(prefers-reduced-motion:reduce){.fl-body,.fl-status span,.fl-grow,.fl-grow svg{animation:none}.fl-mote{display:none}.field-loader[data-over=forest],.field-loader[data-state=leave]{transition-duration:.15s}}
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="field-loader" class="field-loader" data-state="on">
+      <i class="fl-mote" style="left:14%;width:3px;height:3px;animation-duration:8.5s;animation-delay:0s"></i>
+      <i class="fl-mote" style="left:27%;width:2px;height:2px;animation-duration:11s;animation-delay:-4s"></i>
+      <i class="fl-mote" style="left:38%;width:3px;height:3px;animation-duration:9.5s;animation-delay:-7s"></i>
+      <i class="fl-mote" style="left:47%;width:2px;height:2px;animation-duration:12s;animation-delay:-2s"></i>
+      <i class="fl-mote" style="left:56%;width:3px;height:3px;animation-duration:10s;animation-delay:-9s"></i>
+      <i class="fl-mote" style="left:66%;width:2px;height:2px;animation-duration:8s;animation-delay:-5s"></i>
+      <i class="fl-mote" style="left:76%;width:3px;height:3px;animation-duration:11.5s;animation-delay:-1s"></i>
+      <i class="fl-mote" style="left:87%;width:2px;height:2px;animation-duration:9s;animation-delay:-6s"></i>
+      <div class="fl-body">
+        <div class="fl-frond" aria-hidden="true">
+          <svg viewBox="0 0 96 132"><path id="fl-leaf" d="M38.9 130C43 88 45.1 46 64 6C46.9 46 45 88 41.1 130ZM41.8 109.8Q29.6 108.5 20.3 94.1Q33.6 97.8 41.8 109.8ZM41.8 109.8Q50.1 100.2 65.8 98.3Q56.1 110 41.8 109.8ZM42.8 99.2Q28.7 96.8 18.4 79.6Q33.7 84.7 42.8 99.2ZM42.8 99.2Q52.3 87.7 70.6 84.7Q59.5 98.6 42.8 99.2ZM43.9 89.4Q28.6 85.9 18.2 66.5Q34.6 73.1 43.9 89.4ZM43.9 89.4Q53.9 76.6 73.9 72.6Q62.1 88.2 43.9 89.4ZM45 79.9Q29.3 75.3 19.5 54.6Q36.2 62.5 45 79.9ZM45 79.9Q55.2 66.4 75.9 61.8Q63.9 78.2 45 79.9ZM46.2 70.6Q30.8 65.2 22.3 44Q38.5 52.8 46.2 70.6ZM46.2 70.6Q56.2 57 76.8 52Q65.1 68.6 46.2 70.6ZM47.7 61.5Q33.2 55.4 26.4 34.5Q41.4 43.9 47.7 61.5ZM47.7 61.5Q57.1 48.3 76.8 43.3Q65.8 59.4 47.7 61.5ZM49.4 52.6Q36.4 46.1 31.5 26.4Q44.8 35.9 49.4 52.6ZM49.4 52.6Q57.9 40.2 76.1 35.5Q66.1 50.5 49.4 52.6ZM51.3 43.8Q40.2 37.3 37.3 19.7Q48.4 28.8 51.3 43.8ZM51.3 43.8Q58.7 32.7 74.8 28.6Q66.1 42 51.3 43.8ZM53.6 35.1Q44.6 29.1 43.4 14.2Q52.3 22.3 53.6 35.1ZM53.6 35.1Q59.6 25.7 73.1 22.4Q66 33.8 53.6 35.1ZM56.1 26.5Q49.4 21.5 49.6 9.8Q56.1 16.5 56.1 26.5ZM56.1 26.5Q60.7 19.1 71.2 16.8Q65.8 25.7 56.1 26.5ZM59.1 18Q54.5 14.4 55.6 6.5Q60 11.2 59.1 18ZM59.1 18Q62 12.7 69.2 11.6Q65.7 17.8 59.1 18ZM62.4 9.6Q59.9 8 61.3 4.3Q63.7 6.4 62.4 9.6ZM62.4 9.6Q63.5 6.7 67 6.7Q65.7 10.1 62.4 9.6Z"/></svg>
+          <div class="fl-grow"><svg viewBox="0 0 96 132"><use href="#fl-leaf"/></svg></div>
+        </div>
+        <p class="fl-name">ZOVIVE</p>
+        <p class="fl-status" role="status"><span>Opening ZOVIVE</span></p>
+        <p class="fl-note"></p>
+      </div>
+    </div>
+    <noscript><style>.field-loader{display:none}</style><p style="color:#eef4ea;text-align:center;margin-top:40vh;font-family:system-ui,sans-serif">ZOVIVE needs JavaScript. Please turn it on in your browser settings and reload this page.</p></noscript>
+    <script>
+      // If the app itself cannot be downloaded, say so instead of loading for ever.
+      addEventListener('error', function (event) {
+        if (!event.target || event.target.tagName !== 'SCRIPT') return;
+        document.querySelector('.fl-status').textContent = 'ZOVIVE could not be loaded';
+        document.querySelector('.fl-note').textContent = 'Check your internet connection, then reload this page.';
+      }, true);
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

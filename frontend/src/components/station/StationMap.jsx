@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useEntrySettled } from '../../auth/entry.jsx';
 import Icon from './Icon.jsx';
 
 const ForestTerrain3D = lazy(() => import('../ForestTerrain3D.jsx'));
@@ -8,14 +9,15 @@ const ForestTerrain3D = lazy(() => import('../ForestTerrain3D.jsx'));
  * Each list is null when its data is unavailable and undefined when the station does not have that product.
  */
 export default function StationMap({ cameras, fenceNodes, detections, alerts }) {
-  const panel = useRef(null), [near, setNear] = useState(false), [zoom, setZoom] = useState(1), [selected, setSelected] = useState(null);
-  // The 3D library is large, so it only loads when the map is about to be seen.
+  const settled = useEntrySettled(), panel = useRef(null), [near, setNear] = useState(false), [zoom, setZoom] = useState(1), [selected, setSelected] = useState(null);
+  // The 3D library is large, so it only loads when the map is about to be seen, and after the sign-in transition.
   useEffect(() => {
+    if (!settled) return undefined;
     if (!('IntersectionObserver' in window)) { setNear(true); return undefined; }
     const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) { setNear(true); observer.disconnect(); } }, { rootMargin: '220px' });
     observer.observe(panel.current);
     return () => observer.disconnect();
-  }, []);
+  }, [settled]);
 
   const list = [
     ...(cameras || []).map((row) => ({ type: 'camera', label: `${row.id} · ${row.name || 'Camera'}`, status: row.status === 'online' ? 'ACTIVE' : 'OFFLINE', detail: { online: 'Online', offline: 'Offline', unknown: 'Status not available' }[row.status] })),

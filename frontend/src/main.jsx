@@ -5,6 +5,7 @@ import App from './App.jsx';
 import './styles.css';
 import './experience.css';
 import './auth.css';
+import './entry.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <BrowserRouter>

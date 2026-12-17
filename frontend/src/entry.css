@@ -1,0 +1,110 @@
+/* Sign-in card finish, button states, and the way from the login forest into the workspace.
+   Loaded after auth.css. The loading screen itself is in index.html. */
+
+/* ---- The forest picture ---- */
+/* A tiny preview of the same picture is there from the first frame; the sharp one fades in over it. */
+.auth-login-screen{background:#0a1a12 url('data:image/webp;base64,UklGRtIAAABXRUJQVlA4IMYAAADQCACdASpAACQAPslUn0ynqKKiOrZoARAZCWUAwVRfD3wQH1L798JOqrE04bUAIz05YrSz+1aeFZaTVvHWlGdVm+hUnaELmFdVmx4LMQWAAP7zQg3x6GRCDrbEKxYKlFyQiAjNeGNV5ish4DGgmtK+Pr1MXgu6o/DR5CWxmfqwGHIfsjVU/54nyJ3DOz+/ZpnlNHJhSVB3YtItRsVlarOP82GGzk3eGv4o+wrLQJVvcwhIQG5HFAXGoEqpUYfRDP6o9mCZAAA=') 84% 50%/cover no-repeat}
+.auth-forest-plate,.auth-canopy-canvas{opacity:0;transition:opacity .5s ease}
+.is-forest-ready .auth-forest-plate,.is-forest-ready .auth-canopy-canvas{opacity:1}
+/* The same crop the 3D scene is laid out on (LoginCanopyScene: the picture's offset of .34). */
+.auth-login-screen .auth-forest-plate{object-position:84% 50%}
+
+/* ---- The card ---- */
+.auth-login-screen{--line:rgba(214,238,218,.16)}
+.auth-card.auth-login-card{
+  background:
+    linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,0) 24%),
+    linear-gradient(158deg,rgba(22,58,42,.62) 0%,rgba(10,34,26,.72) 50%,rgba(5,21,16,.8) 100%);
+  -webkit-backdrop-filter:blur(24px) saturate(1.3) brightness(.82);
+  backdrop-filter:blur(24px) saturate(1.3) brightness(.82);
+}
+.auth-login-card .auth-eyebrow{font:650 10.5px/1 system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:1.9px;color:#cfe0cf}
+.auth-login-card .auth-emblem{border:1px solid rgba(190,236,202,.22);border-radius:12px;background:linear-gradient(150deg,rgba(110,200,140,.24),rgba(40,98,70,.22));color:#a9e8bd;box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.auth-login-card h1{letter-spacing:-.7px}
+.auth-login-card .auth-lead{color:#c9d6c8}
+.auth-login-card .auth-field{color:#e3ebe1}
+.auth-login-card .auth-input-wrap{border-color:var(--line)}
+.auth-login-card .auth-input-wrap>.auth-icon{flex:none;color:#93bda0;transition:color .18s}
+.auth-login-card .auth-input-wrap:focus-within>.auth-icon{color:#a8ebc0}
+.auth-login-card .auth-input-wrap input{font-weight:500}
+.auth-login-card .auth-input-wrap input::placeholder{color:#9bb0a0;font-weight:400}
+/* Saved details filled in by the browser keep the field's own colours. */
+.auth-login-card .auth-input-wrap input:-webkit-autofill{-webkit-text-fill-color:var(--ink);caret-color:var(--ink);transition:background-color 99999s}
+.auth-login-card .auth-card-foot{font:500 11.5px/16px system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:.1px;color:#a9bcab}
+.auth-login-card .auth-card-foot .auth-icon{color:#86cf9f}
+.auth-login-card .auth-registration-help button{font-size:12px!important}
+.auth-login-card .auth-registration-help p{font-size:12px}
+.auth-footer{color:#9fb3a3}
+
+/* The name stays readable over the sunlit branch on narrow screens, and clear of the card on low ones. */
+.auth-brand{text-shadow:0 1px 3px rgba(0,12,6,.7),0 0 14px rgba(0,12,6,.6)}
+.auth-brand-mark{text-shadow:none}
+.auth-brand::before{content:"";position:absolute;z-index:-1;inset:-34px -70px -34px -60px;background:radial-gradient(closest-side,rgba(2,14,9,.62),rgba(2,14,9,0))}
+.auth-brand small{color:#cbdccb}
+@media(max-height:440px){.auth-brand small{display:none}}
+
+/* ---- The sign-in button: one fixed frame; only its label and the icon inside the tile change ---- */
+.auth-login-card .auth-submit{overflow:hidden;transition:transform .2s cubic-bezier(.2,.7,.2,1),box-shadow .2s,filter .2s,opacity .2s}
+.auth-submit-label{flex:1;text-align:left;white-space:nowrap;animation:auth-label-in .22s ease both}
+.auth-login-card .auth-submit>.auth-submit-icon{flex:none;display:grid;place-items:center;border-radius:9px;background:rgba(5,32,15,.12);transition:background .2s}
+.auth-submit-icon>*{grid-area:1/1;opacity:0;transform:scale(.7);transition:opacity .2s ease,transform .25s cubic-bezier(.2,.8,.2,1)}
+.is-idle .auth-icon-arrow,.is-busy .auth-submit-icon>.auth-ring,.is-done .auth-icon-check{opacity:1;transform:none}
+.auth-login-card .auth-submit:hover:not(:disabled,[aria-disabled=true]) .auth-submit-icon{background:rgba(5,32,15,.2)}
+.auth-login-card .auth-submit:hover:not(:disabled,[aria-disabled=true]) .auth-icon-arrow{transform:translateX(3px)}
+.auth-login-card .auth-submit[aria-disabled=true]{transform:none;cursor:progress}
+.auth-login-card .auth-submit.is-busy{filter:saturate(.86) brightness(.95)}
+.auth-login-card .auth-submit.is-done{cursor:default;filter:none;box-shadow:0 0 0 4px rgba(126,217,162,.2),0 12px 30px -10px rgba(64,190,120,.6),inset 0 1px 0 rgba(255,255,255,.6)}
+.auth-check{stroke-dasharray:1;stroke-dashoffset:1}
+.is-done .auth-check{stroke-dashoffset:0;transition:stroke-dashoffset .24s ease .04s}
+/* A thin open ring: the only part that turns. */
+.auth-ring{display:block;position:relative;width:18px;height:18px}
+.auth-ring::before{content:"";position:absolute;inset:0;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;opacity:.8;animation:auth-spin .8s linear infinite}
+.auth-submit:not(.is-busy) .auth-ring::before{animation:none}
+@keyframes auth-label-in{from{opacity:0}to{opacity:1}}
+
+/* ---- Messages about the connection: outside the card, so the card (and the ranger on it) keep their size ---- */
+.auth-notice{position:absolute;z-index:6;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;width:max-content;max-width:min(620px,calc(100vw - 32px));padding:11px 16px;
+  border:1px solid rgba(206,236,212,.2);border-radius:13px;background:rgba(7,26,19,.94);color:#cfdccf;font-size:13px;line-height:1.45;box-shadow:0 14px 36px rgba(0,8,4,.5);animation:auth-label-in .35s ease both}
+.auth-notice b{color:#f1f5ec;font-weight:650}
+.auth-notice .auth-ring{flex:none;color:#8fdcab}
+.auth-notice.is-error{border-color:rgba(255,170,150,.36)}
+.auth-notice button{flex:none;min-height:34px;padding:0 14px;border:1px solid rgba(190,245,210,.5);border-radius:9px;background:rgba(126,217,162,.14);color:#d9f5e1;font-size:13px;font-weight:600;cursor:pointer}
+.auth-notice button:hover:not(:disabled){background:rgba(126,217,162,.24)}
+.auth-notice button:disabled{opacity:.7;cursor:progress}
+@media(max-height:440px){.auth-notice{left:12px;bottom:12px;transform:none;width:168px;flex-wrap:wrap;padding:10px 12px;font-size:12px}}
+
+/* ---- From the forest into the workspace ----
+   1. Access verified: the card, the ranger on it and the page's texts fade; the forest stays.
+   2. Meanwhile the dashboard is built and loads its data behind the forest (with "Preparing your dashboard" if that takes
+      longer than the fade).
+   3. Its data is there: the forest dissolves, moving very slightly towards the viewer, and the dashboard rises into place. */
+.login-layer.is-entered{position:fixed;z-index:60;inset:0 auto auto 0;width:100vw;height:100%;overflow:hidden;opacity:.996;background:#07130e}
+.is-entered .auth-login-screen{min-height:100%}
+.is-entered .auth-scene-layout,.is-entered .auth-canopy-front,.is-entered .auth-brand{transition:opacity .26s ease .12s,translate .38s cubic-bezier(.4,0,.6,1) .1s!important;opacity:0!important}
+.is-entered .auth-scene-layout,.is-entered .auth-canopy-front{translate:0 -8px}
+.login-layer.is-leaving{opacity:0;pointer-events:none;transition:opacity .46s cubic-bezier(.4,0,.5,1)}
+.is-leaving .auth-login-screen{scale:1.035;transition:scale .48s cubic-bezier(.3,0,.5,1)}
+.workspace-stage.is-covered{position:fixed;inset:0;overflow:hidden;visibility:hidden;animation:paint-behind 0s linear .42s forwards}
+/* Painted behind the layer (once the card has gone) before the fade starts, so the fade itself has nothing left to prepare.
+   The layer is a trace see-through, or the browser would skip what it hides. */
+@keyframes paint-behind{to{visibility:visible}}
+.workspace-stage.is-painting{visibility:visible}
+.workspace-stage.is-revealing{animation:workspace-in .46s ease both}
+.workspace-stage.is-revealing :is(.bs-main,.content){animation:workspace-rise .48s cubic-bezier(.2,.7,.2,1) both}
+@keyframes workspace-in{from{opacity:0}to{opacity:1}}
+@keyframes workspace-rise{from{transform:translateY(14px)}to{transform:none}}
+
+.page-opening{min-height:100vh;display:grid;place-content:center;justify-items:center;gap:10px;color:#b9cdbb;font-size:14px;animation:auth-label-in .3s ease .35s both}
+.page-opening.is-failed{animation:none;text-align:center;padding:24px}
+.page-opening b{color:#eef4ea;font-size:18px}
+.page-opening button{margin-top:8px;min-height:40px;padding:0 18px;border:1px solid #7ed9a2;border-radius:9px;background:#14362a;color:#e6f6ea;cursor:pointer}
+
+@media(prefers-reduced-motion:reduce){
+  .is-entered .auth-scene-layout,.is-entered .auth-canopy-front{translate:none}
+  .is-leaving .auth-login-screen{scale:none}
+  .workspace-stage.is-revealing :is(.bs-main,.content){animation:none}
+  .auth-login-card .auth-submit:hover:not(:disabled,[aria-disabled=true]) .auth-icon-arrow{transform:none}
+  /* Without movement a still ring would look stuck: it breathes instead. */
+  .auth-login-screen .auth-ring::before{animation:auth-breathe 1.6s ease-in-out infinite!important;border-top-color:currentColor}
+}
+@keyframes auth-breathe{50%{opacity:.25}}

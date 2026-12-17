@@ -308,21 +308,8 @@ function makePath(maxPts) {
 
 // ---------------------------------------------------------------- shaders
 
-const backgroundFragment = /* glsl */`
-  uniform sampler2D map;
-  varying vec2 vUv;
-  void main() {
-    vec3 c = texture2D(map, vUv).rgb;
-    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    vec3 lifted = pow(c, vec3(0.86)) * 0.98;
-    c = mix(lifted, c, smoothstep(0.08, 0.6, lum));
-    c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.06);
-    gl_FragColor = vec4(c, 1.0);
-    #include <colorspace_fragment>
-  }
-`;
-// The trunk, cut from the same painting with the same grading, plus the page's light shade (.auth-forest-shade), so it
-// matches the backdrop under the glass pixel for pixel. Never drawn over the card.
+// The trunk, cut from the page's own forest picture (.auth-forest-plate), plus the page's light shade (.auth-forest-shade),
+// so it matches the picture under the canvas. Never drawn over the card.
 const trunkFragment = /* glsl */`
   uniform sampler2D map;
   uniform sampler2D mask;
@@ -337,10 +324,6 @@ const trunkFragment = /* glsl */`
     float a = texture2D(mask, vUv).r * (1.0 - inside);
     if (a < 0.004) discard;
     vec3 c = texture2D(map, vUv).rgb;
-    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    vec3 lifted = pow(c, vec3(0.86)) * 0.98;
-    c = mix(lifted, c, smoothstep(0.08, 0.6, lum));
-    c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.06);
     // .auth-forest-shade lies over the back canvas, not this one: composite it here the way CSS does (in sRGB).
     vec3 cs = pow(max(c, 0.0), vec3(1.0 / 2.2));
     float av = scr.y < 0.42 ? mix(0.16, 0.0, scr.y / 0.42) : mix(0.0, 0.1, (scr.y - 0.42) / 0.58);
@@ -418,11 +401,11 @@ const particleFragment = /* glsl */`
 
 // ---------------------------------------------------------------- scene
 
-export default function LoginCanopyScene({ cardRef, reducedMotion, skipIntro = false, onCardReveal, onComplete }) {
+export default function LoginCanopyScene({ cardRef, reducedMotion, skipIntro = false, resting = false, onCardReveal, onComplete }) {
   const canvasRef = useRef(null);
   const frontRef = useRef(null);
-  const callbacks = useRef({ onCardReveal, onComplete, reducedMotion, skipIntro });
-  callbacks.current = { onCardReveal, onComplete, reducedMotion, skipIntro };
+  const callbacks = useRef({ onCardReveal, onComplete, reducedMotion, skipIntro, resting });
+  callbacks.current = { onCardReveal, onComplete, reducedMotion, skipIntro, resting };
 
   useEffect(() => {
     const canvas = canvasRef.current, front = frontRef.current;
@@ -457,14 +440,10 @@ export default function LoginCanopyScene({ cardRef, reducedMotion, skipIntro = f
 
     const world = { halfW: 5, halfH: WORLD_HEIGHT / 2, bgW: 10, bgH: 6, bgX: 0, ppu: 100, left: 0, top: 0, W: 1, H: 1 };
     const disposables = [];
-    const textureLoader = new THREE.TextureLoader();
     const ready = { bg: false, actor: null };
 
-    const backgroundMaterial = new THREE.ShaderMaterial({ uniforms: { map: { value: null } }, vertexShader: passVertex, fragmentShader: backgroundFragment, depthWrite: false });
-    backgroundMaterial.toneMapped = false;
-    const background = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), backgroundMaterial);
-    background.position.z = -9; background.renderOrder = -5; background.visible = false; scene.add(background);
-
+    // The forest itself is not drawn here: the canvases are transparent and the page's picture shows through them at full
+    // resolution, also when the scene steps its own resolution down on slower computers.
     // The banyan trunk in front of her (same painting, masked).
     const trunkMask = trunkMaskTexture(); disposables.push(trunkMask);
     const trunkMaterial = new THREE.ShaderMaterial({
@@ -577,18 +556,20 @@ export default function LoginCanopyScene({ cardRef, reducedMotion, skipIntro = f
       return () => {};
     }
 
-    const loadTexture = (url, onLoad, srgb = true) => textureLoader.load(url, (texture) => {
-      if (disposed) { texture.dispose(); return; }
-      if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
-      texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
-      disposables.push(texture); onLoad(texture);
-    }, undefined, () => onLoad(null));
-    // The backdrop with the banyan (trunk, branches, hanging roots) graded to the ZOVIVE bark palette (the original
-    // painting is kept as forest-banyan-backdrop.png).
-    loadTexture('/images/forest-banyan-backdrop-zovive.png', (texture) => {
-      if (texture) { backgroundMaterial.uniforms.map.value = texture; trunkMaterial.uniforms.map.value = texture; background.visible = true; trunkReady = true; }
-      ready.bg = true;
-    });
+    // The trunk in front of her uses the very picture the page shows (one download, in the size that suits the screen),
+    // decoded off the main thread.
+    const plate = canvas.parentElement?.querySelector('.auth-forest-plate');
+    const forestBitmap = async () => { await plate.decode(); return createImageBitmap(plate, { imageOrientation: 'flipY' }); };
+    forestBitmap().then((bitmap) => {
+      if (disposed) { bitmap.close(); return; }
+      const texture = new THREE.Texture(bitmap);
+      texture.flipY = false;
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = Math.min(frontRenderer.capabilities.getMaxAnisotropy(), 8);
+      texture.needsUpdate = true;
+      texture.addEventListener('dispose', () => bitmap.close());
+      disposables.push(texture); trunkMaterial.uniforms.map.value = texture; trunkReady = true;
+    }).catch(() => { /* no picture: she simply passes in front of the trunk */ }).finally(() => { ready.bg = true; });
 
     // The ranger: the rigged GLB character (Phase 7: Phase 6's body and uniform with eyes, eyelids, five-finger hands,
     // backpack and binoculars; Phase 6 if it cannot load). Downloaded once per page session; the same instance is reused
@@ -1141,13 +1122,11 @@ export default function LoginCanopyScene({ cardRef, reducedMotion, skipIntro = f
       renderer.setSize(rect.width, rect.height, false);
       frontRenderer.setSize(rect.width, rect.height, false);
       dpr = renderer.getPixelRatio();
-      background.scale.set(world.bgW, world.bgH, 1); background.position.x = world.bgX;
       trunkMatte.scale.set(world.bgW, world.bgH, 1); trunkMatte.position.set(world.bgX, 0, 5);
       trunkMaterial.uniforms.uScreen.value.set(rect.width, rect.height);
       trunkMaterial.uniforms.uDpr.value = dpr;
-      // The CSS backdrop under the canvas shows exactly the same crop, so nothing shifts when the canvas paints.
+      // The picture under the canvas is cropped to exactly the area this scene was laid out on.
       const overflow = world.bgW - width;
-      const plate = canvas.parentElement?.querySelector('.auth-forest-plate');
       if (plate) plate.style.objectPosition = overflow > 1e-3 ? `${((0.5 - world.bgX / overflow) * 100).toFixed(3)}% 50%` : '50% 50%';
       viewKey = '';
       relayout();
@@ -1293,6 +1272,8 @@ export default function LoginCanopyScene({ cardRef, reducedMotion, skipIntro = f
       };
       const loop = (now) => {
         if (disposed) return;
+        // Signed in and faded out: the last picture stays and the computer's time goes to the dashboard.
+        if (callbacks.current.resting) return;
         const raw = (now - last) / 1000;
         const dt = Math.min(0.05, raw); last = now;
         if (started) adapt(raw);

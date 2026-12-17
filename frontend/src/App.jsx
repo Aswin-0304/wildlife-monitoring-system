@@ -1,9 +1,13 @@
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, authApi, fmt } from './api.js';
 import { AuthProvider, useAuth } from './auth/AuthContext.jsx';
+import { EntryProvider, MAX_WAIT_MS, Opened, PageBoundary, REVEAL_MS, useLayer, useSteadyFrames } from './auth/entry.jsx';
+import FieldLoader from './components/FieldLoader.jsx';
 import LoginPage from './pages/LoginPage.jsx';
-const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+const loadDashboard = () => import('./pages/Dashboard.jsx');
+const preloadDashboard = () => { loadDashboard().catch(() => { /* asked for again, and reported, when it is opened */ }); };
+const Dashboard = lazy(loadDashboard);
 const BaseStations = lazy(() => import('./pages/BaseStations.jsx'));
 const Detections = lazy(() => import('./pages/Detections.jsx'));
 const Alerts = lazy(() => import('./pages/Alerts.jsx'));
@@ -128,7 +132,7 @@ function Workspace({ user, onLogout }) {
       <div className="sidebar-bottom"><button className="station-card station-card-button" onClick={()=>window.dispatchEvent(new Event('zovive:station'))}><span className="station-orb">⌁</span><div><small>CONFIGURED DEFAULT</small><b>{station}</b></div><span className="station-chevron">⌄</span></button><button className="user-row user-row-button" onClick={()=>window.dispatchEvent(new Event('zovive:profile'))}><div className="avatar">{user.username.charAt(0).toUpperCase()}</div><div><b>{user.username}</b><small>{roleLabel(user.role)}</small></div><span className="user-more">⌄</span></button></div>
     </aside>
     <main className="content"><header className="topbar"><div className="breadcrumb"><span>ZOVIVE</span><b> / </b>{visibleLinks.find(([to]) => to === location.pathname)?.[1] || 'Overview'}</div><WorkspaceControls station={station} setStation={setStation} user={user} onLogout={onLogout}/></header>
-      <div className="page-wrap"><Suspense fallback={<div className="loading-state"><span className="loader-orb"/><span>Opening field workspace…</span></div>}><Routes><Route path="/live" element={<LiveMonitoring/>}/><Route path="/detections" element={<Detections/>}/><Route path="/alerts" element={<Alerts/>}/><Route path="/cameras" element={<Cameras/>}/><Route path="/analytics" element={<Analytics/>}/><Route path="/reports" element={user.role==='ADMIN'?<Analytics/>:<Navigate to="/" replace/>}/><Route path="/settings" element={user.role==='ADMIN'?<SettingsPage/>:<Navigate to="/" replace/>}/><Route path="*" element={<Navigate to="/" replace/>}/></Routes></Suspense></div>
+      <div className="page-wrap"><Suspense fallback={<div className="loading-state"><span className="loader-orb"/><span>Opening field workspace…</span></div>}><Opened/><Routes><Route path="/live" element={<LiveMonitoring/>}/><Route path="/detections" element={<Detections/>}/><Route path="/alerts" element={<Alerts/>}/><Route path="/cameras" element={<Cameras/>}/><Route path="/analytics" element={<Analytics/>}/><Route path="/reports" element={user.role==='ADMIN'?<Analytics/>:<Navigate to="/" replace/>}/><Route path="/settings" element={user.role==='ADMIN'?<SettingsPage/>:<Navigate to="/" replace/>}/><Route path="*" element={<Navigate to="/" replace/>}/></Routes></Suspense></div>
       <footer className="app-footer"><span>ZOVIVE WILDLIFE INTELLIGENCE</span><span>MONITORING WORKSPACE</span></footer>
     </main>
   </div>;
@@ -136,23 +140,47 @@ function Workspace({ user, onLogout }) {
 
 function AppRouter() {
   const location = useLocation();
-  const { user, ready, signOut, arrivalTransition, finishArrivalTransition } = useAuth();
-  useEffect(() => { document.title = 'ZOVIVE · Wildlife Intelligence'; }, []);
-  let page;
-  if (!ready) page = <main className="auth-boot"><span className="auth-spinner"/> Securing field workspace…</main>;
-  else if (location.pathname === '/login') page = user ? <Navigate to={location.state?.from?.pathname || '/'} replace/> : <LoginPage/>;
+  const { user, checking, stage, slow, signOut } = useAuth();
+  const atLogin = !checking && !user && location.pathname === '/login';
+  const inside = Boolean(user) && !checking;
+  // 'ready' once the opened page has its data, 'partial' if part of it failed, 'waiting' if it takes too long.
+  const [opened, setOpened] = useState(null);
+  if (!inside && opened) setOpened(null);
+  const report = useCallback((value) => setOpened((old) => old || value), []);
+  useEffect(() => {
+    if (!inside) return undefined;
+    const timer = setTimeout(() => report('waiting'), MAX_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [inside, report]);
+  useEffect(() => { if (checking) preloadDashboard(); }, [checking]);
+
+  // The login page and the loading screen are layers over the workspace: it is built behind them and then shown.
+  const [started, setStarted] = useState(false);          // the first render keeps index.html's loading screen, then fades it
+  useEffect(() => setStarted(true), []);
+  const painted = useSteadyFrames(inside && Boolean(opened));
+  const login = useLayer(atLogin, painted, REVEAL_MS);
+  const boot = useLayer(checking || !started, atLogin || painted, REVEAL_MS);
+  const covered = login.phase === 'hold' || boot.phase === 'hold', revealing = inside && (login.phase === 'leave' || boot.phase === 'leave');
+  const entry = useMemo(() => ({ report, settled: inside && !login.phase && !boot.phase }), [report, inside, login.phase, boot.phase]);
+
+  let page = null;
+  if (checking || atLogin) page = null;
   else if (!user) page = <Navigate to="/login" replace state={{ from: location }}/>;
-  else if (location.pathname === '/' || /^\/stations(\/|$)/.test(location.pathname)) page = <Suspense fallback={<main className="auth-boot"><span className="auth-spinner"/> Opening dashboard…</main>}><Routes>
+  else if (location.pathname === '/login') page = <Navigate to={location.state?.from?.pathname || '/'} replace/>;
+  else if (location.pathname === '/' || /^\/stations(\/|$)/.test(location.pathname)) page = <Suspense fallback={<main className="page-opening" role="status">Opening dashboard…</main>}><Routes>
     <Route path="/" element={<Dashboard user={user} onLogout={signOut}/>}/><Route path="/stations" element={<BaseStations user={user} onLogout={signOut}/>}/>
     <Route path="/stations/:stationId" element={<Dashboard user={user} onLogout={signOut}/>}/><Route path="*" element={<Navigate to="/stations" replace/>}/>
   </Routes></Suspense>;
   else page = <Workspace user={user} onLogout={signOut}/>;
-  return <>{page}{arrivalTransition&&<div className="auth-flight-transition" role="status" aria-live="polite">
-    <img className="auth-transition-forest" src="/images/forest-banyan-backdrop-zovive.png" alt="" aria-hidden="true" />
-    <div className="auth-transition-shade" aria-hidden="true" />
-    <img className="auth-transition-officer" src="/images/forest-officer-root-swing.png" alt="" aria-hidden="true" onAnimationEnd={finishArrivalTransition}/>
-    <div className="auth-flight-copy"><i/> ACCESS VERIFIED <span>·</span> ENTERING FIELD NETWORK</div>
-  </div>}</>;
+
+  const status = painted && opened === 'ready' ? 'Workspace ready' : inside ? 'Preparing your dashboard' : stage === 'verifying' ? 'Verifying field access' : 'Connecting to the wildlife intelligence workspace';
+  const loader = boot.phase || (login.phase && inside ? login.phase : null);
+  return <EntryProvider value={entry}>
+    {page && <div className={`workspace-stage ${covered ? 'is-covered' : ''} ${covered && opened ? 'is-painting' : ''} ${revealing ? 'is-revealing' : ''}`} inert={covered ? '' : undefined}><PageBoundary>{page}</PageBoundary></div>}
+    {login.phase && <div key={login.run} className={`login-layer ${inside ? 'is-entered' : ''} ${login.phase === 'leave' ? 'is-leaving' : ''}`}><LoginPage entered={inside} onIntent={preloadDashboard}/></div>}
+    <FieldLoader state={loader === 'hold' ? 'on' : loader || 'off'} over={boot.phase ? '' : 'forest'} status={loader ? status : ''}
+      note={checking && slow ? 'The server is starting after a quiet period. This can take up to a minute.' : ''}/>
+  </EntryProvider>;
 }
 
 export default function App() {

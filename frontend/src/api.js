@@ -9,12 +9,34 @@ class ApiError extends Error {
   }
 }
 
-export async function refreshCsrf() {
-  const response = await fetch(`${BASE}/api/auth/csrf`, { credentials: 'include', cache: 'no-store' });
-  if (!response.ok) throw new ApiError(`Could not initialize secure session (${response.status}).`, response.status);
-  const body = await response.json();
-  csrfToken = body.token || '';
-  return csrfToken;
+// The server sleeps when nobody uses it and can need about a minute to start, so the first calls wait longer than that.
+const WAKE_TIMEOUT_MS = 90000;
+
+async function send(url, options, timeoutMs) {
+  const controller = timeoutMs ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    return await fetch(url, { ...options, credentials: 'include', cache: 'no-store', signal: controller?.signal });
+  } catch (error) {
+    throw new ApiError(error?.name === 'AbortError' ? 'The server took too long to respond.' : 'The server could not be reached.', 0);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+let csrfRequest = null;
+/** Fetches a fresh CSRF token. Calls made while one is already on its way share it, so the header always matches the cookie. */
+export function refreshCsrf() {
+  if (!csrfRequest) {
+    csrfRequest = (async () => {
+      const response = await send(`${BASE}/api/auth/csrf`, {}, WAKE_TIMEOUT_MS);
+      if (!response.ok) throw new ApiError(`The server is not ready yet (${response.status}).`, response.status);
+      const body = await response.json();
+      csrfToken = body.token || '';
+      return csrfToken;
+    })().finally(() => { csrfRequest = null; });
+  }
+  return csrfRequest;
 }
 
 /** Forget the cached CSRF token so the next state-changing request fetches a fresh one. */
@@ -32,23 +54,7 @@ async function request(path, options = {}) {
     if (!csrfToken) await refreshCsrf();
     headers.set('X-XSRF-TOKEN', csrfToken);
   }
-  const controller = timeoutMs ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
-  let response;
-  try {
-    response = await fetch(`${BASE}${path}`, {
-      ...fetchOptions,
-      method,
-      headers,
-      credentials: 'include',
-      cache: 'no-store',
-      signal: controller?.signal,
-    });
-  } catch (error) {
-    throw new ApiError(error?.name === 'AbortError' ? 'The server took too long to respond.' : 'Backend API is not responding.', 0);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
+  const response = await send(`${BASE}${path}`, { ...fetchOptions, method, headers }, timeoutMs);
   // A 403 on a state-changing call is usually a stale cached CSRF token: refresh it once and retry
   // (a rejected request was never executed, so repeating it is safe).
   if (response.status === 403 && mutating && !csrfRetried) {
@@ -67,9 +73,9 @@ async function request(path, options = {}) {
 }
 
 export const authApi = {
-  me: () => request('/api/auth/me'),
+  me: () => request('/api/auth/me', { timeoutMs: WAKE_TIMEOUT_MS }),
   login: (identifier, password, rememberMe) => request('/api/auth/login', {
-    method: 'POST', body: JSON.stringify({ identifier, password, rememberMe }),
+    method: 'POST', body: JSON.stringify({ identifier, password, rememberMe }), timeoutMs: WAKE_TIMEOUT_MS,
   }),
   logout: () => request('/api/auth/logout', { method: 'POST', timeoutMs: 8000 }),
   users: () => request('/api/admin/users'),
