@@ -57,16 +57,35 @@ export function Signal({ level, named = false }) {
 
 /** A status is always a colour and a word together. */
 export const Status = ({ tone, children }) => <b className={`bs-dot-label is-${tone}`}>{children}</b>;
-export const StationStatus = ({ status }) => <Status tone={{ online: 'ok', offline: 'bad' }[status] || 'muted'}>{{ online: 'Online', offline: 'Offline' }[status] || 'Status unknown'}</Status>;
+const STATION_TONES = { online: ['ok', 'Online'], offline: ['bad', 'Offline'] };
+export const StationStatus = ({ status, chip = false }) => { const [tone, word] = STATION_TONES[status] || ['muted', 'Status unknown']; return chip ? <span className={`bs-chip is-${tone}`}>{word}</span> : <Status tone={tone}>{word}</Status>; };
 export const Products = ({ products }) => <span className="bs-products">{products.length ? products.map((key) => <i key={key}><Icon name={key === 'fence' ? 'fence' : 'eye'} size={16}/>{PRODUCT_NAMES[key]}</i>) : 'No products'}</span>;
+/** "Vision + Fence", the way the reference names a station's products. */
+export const productsLabel = (products) => products.map((key) => ({ vision: 'Vision', fence: 'Fence' }[key])).filter(Boolean).join(' + ');
 
-/** One figure. `value` returns null when the data has no such value; `tone` may depend on the figure; `to` is the page it opens. */
-export function Stat({ icon, tone = '', resource, label, value, note, to }) {
+/** Page title with what belongs next to it (status, last update, actions). */
+export const PageHead = ({ title, sub, children }) => <div className="bs-head"><h1>{title}</h1>{children && <div className="bs-head-side">{children}</div>}{sub && <p>{sub}</p>}</div>;
+
+/**
+ * One figure. `value` returns null when the data has no such value; `tone` may depend on the figure; `to` is the page it opens.
+ * `art` is one of the five detailed pictures in /images/dashboard; without it the line icon `icon` is shown.
+ */
+export function Stat({ icon, art, tone = '', resource, label, value, note, to }) {
   const { data, loading } = resource, waiting = loading && data === null;
   const figure = data === null ? null : value(data);
+  const shade = typeof tone === 'function' ? (figure === null ? 'muted' : tone(data, figure)) : tone;
   const Card = to ? Link : 'article';
-  return <Card {...(to && { to })} className={`bs-panel bs-stat is-${typeof tone === 'function' ? (figure === null ? '' : tone(data, figure)) : tone}`}><span className="bs-stat-icon"><Icon name={icon} size={34}/></span><div><strong>{figure ?? (waiting ? '…' : '—')}</strong><span>{label}</span><small>{figure === null ? (waiting ? 'Loading' : 'Not available') : note(data, figure)}</small></div></Card>;
+  return <Card {...(to && { to })} className={`bs-panel bs-stat is-${shade}${art === 'active-alerts' && figure ? ' is-alert' : ''}`}>
+    <span className="bs-stat-label">{label}</span>
+    <strong className="bs-stat-value">{figure ?? (waiting ? '…' : '—')}</strong>
+    <small className="bs-stat-note">{figure === null ? (waiting ? 'Loading' : 'Not available') : note(data, figure)}</small>
+    {art ? <img className={`bs-stat-art is-${art}`} src={`/images/dashboard/${art}.webp`} alt="" draggable="false"/> : <span className="bs-stat-icon"><Icon name={icon} size={30}/></span>}
+  </Card>;
 }
+
+/** Equipment health as the reference shows it: a mark and a word, in the colour of the state. */
+const FLAG_MARK = { ok: '●', warn: '▲', bad: '×', muted: '●' };
+export const Flag = ({ tone, children }) => <b className={`bs-flag is-${tone}`}><i aria-hidden="true">{FLAG_MARK[tone]}</i>{children}</b>;
 
 /** `to` wraps a row in a link to its station. */
 export function AlertRows({ rows, to }) {

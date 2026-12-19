@@ -1,93 +1,55 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api, fmt } from '../api.js';
+import Icon from '../components/station/Icon.jsx';
+import { RecordPage, RecordState, useChange, useRecords } from '../components/station/records.jsx';
 
-const empty = { species: '', confidence: '', location: '', detectedAt: '', cameraId: '' };
+const EMPTY = { species: '', confidence: '', location: '', detectedAt: '', cameraId: '' };
+const NO_FILTERS = { species: '', from: '', to: '' };
 
-export default function Detections() {
-  const [rows, setRows] = useState([]);
-  const [filters, setFilters] = useState({ species: '', from: '', to: '' });
-  const [form, setForm] = useState(empty);
-  const [editingId, setEditingId] = useState(null);
-  const [error, setError] = useState('');
+/** Detection records in the monitoring service: add, change, delete and filter them. */
+export default function Detections({ user, onLogout }) {
+  const [filters, setFilters] = useState(NO_FILTERS), [form, setForm] = useState(EMPTY), [editingId, setEditingId] = useState(null);
+  const records = useRecords(`detections:${JSON.stringify(filters)}`, () => api.detections(filters));
+  const change = useChange(records.retry);
+  const set = (name) => (event) => setForm({ ...form, [name]: event.target.value });
+  const filter = (name) => (event) => setFilters({ ...filters, [name]: event.target.value });
+  const filtered = Object.values(filters).some(Boolean);
 
-  const load = useCallback(() => {
-    api.detections(filters).then(setRows).catch((e) => setError(e.message));
-  }, [filters]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const submit = async (e) => {
-    e.preventDefault();
-    setError('');
-    const payload = {
-      species: form.species,
-      confidence: Number(form.confidence),
-      location: form.location,
-      detectedAt: form.detectedAt,
-      cameraId: form.cameraId ? Number(form.cameraId) : null,
-    };
-    try {
-      if (editingId) await api.updateDetection(editingId, payload);
-      else await api.addDetection(payload);
-      setForm(empty); setEditingId(null); load();
-    } catch (err) { setError(err.message); }
+  const submit = async (event) => {
+    event.preventDefault();
+    const payload = { species: form.species.trim(), confidence: Number(form.confidence), location: form.location.trim(), detectedAt: form.detectedAt, cameraId: form.cameraId ? Number(form.cameraId) : null };
+    const saved = await change.run(() => (editingId ? api.updateDetection(editingId, payload) : api.addDetection(payload)), editingId ? `Detection ${editingId} updated.` : `Detection of ${payload.species} added.`);
+    if (saved) { setForm(EMPTY); setEditingId(null); }
   };
+  const edit = (row) => { setEditingId(row.id); setForm({ species: row.species || '', confidence: row.confidence ?? '', location: row.location || '', detectedAt: (row.detectedAt || '').slice(0, 16), cameraId: row.cameraId ?? '' }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const remove = (row) => { if (window.confirm(`Delete detection ${row.id} (${row.species})? This cannot be undone.`)) change.run(() => api.deleteDetection(row.id), `Detection ${row.id} deleted.`); };
 
-  const edit = (d) => {
-    setEditingId(d.id);
-    setForm({
-      species: d.species, confidence: d.confidence, location: d.location || '',
-      detectedAt: (d.detectedAt || '').slice(0, 16), cameraId: d.cameraId || '',
-    });
-  };
+  return <RecordPage user={user} onLogout={onLogout} page="detections" title="Detection records" sub="Animal detections stored by the monitoring service."
+    side={records.data && <span className="bs-chip is-info">{records.data.length} {filtered ? 'matching' : 'in total'}</span>}>
+    <section className="bs-panel"><div className="bs-panel-head"><h2>{editingId ? `Change detection ${editingId}` : 'Add a detection'}</h2></div>
+      <form className="bs-form" onSubmit={submit}>
+        <label>Species<input required maxLength="120" value={form.species} onChange={set('species')} placeholder="e.g. Elephant"/></label>
+        <label>Confidence (%)<input required type="number" min="0" max="100" step="0.1" value={form.confidence} onChange={set('confidence')}/></label>
+        <label>Location<input maxLength="200" value={form.location} onChange={set('location')} placeholder="Optional"/></label>
+        <label>Date and time<input required type="datetime-local" value={form.detectedAt} onChange={set('detectedAt')}/></label>
+        <label>Camera ID<input type="number" min="1" value={form.cameraId} onChange={set('cameraId')} placeholder="Optional"/></label>
+        <div className="bs-form-actions"><button type="submit" className="bs-button is-primary" disabled={change.busy}>{change.busy ? 'Saving…' : editingId ? 'Save changes' : 'Add detection'}</button>
+          {editingId && <button type="button" className="bs-button" onClick={() => { setEditingId(null); setForm(EMPTY); }}>Cancel</button>}</div>
+      </form>{change.note}
+    </section>
 
-  const remove = async (id) => {
-    if (!window.confirm('Delete this detection record?')) return;
-    try { await api.deleteDetection(id); load(); } catch (err) { setError(err.message); }
-  };
-
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-
-  return (
-    <>
-      <h2>Wildlife Detections</h2>
-      {error && <div className="error">{error}</div>}
-
-      <form className="panel toolbar" onSubmit={submit}>
-        <label>Species<input required value={form.species} onChange={set('species')} /></label>
-        <label>Confidence (%)<input required type="number" min="0" max="100" step="0.1" value={form.confidence} onChange={set('confidence')} /></label>
-        <label>Location<input value={form.location} onChange={set('location')} /></label>
-        <label>Date and time<input required type="datetime-local" value={form.detectedAt} onChange={set('detectedAt')} /></label>
-        <label>Camera ID<input type="number" value={form.cameraId} onChange={set('cameraId')} /></label>
-        <button type="submit">{editingId ? 'Update' : 'Add'}</button>
-        {editingId && <button type="button" className="secondary" onClick={() => { setEditingId(null); setForm(empty); }}>Cancel</button>}
-      </form>
-
-      <div className="toolbar">
-        <label>Search species<input value={filters.species} onChange={(e) => setFilters({ ...filters, species: e.target.value })} /></label>
-        <label>From<input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></label>
-        <label>To<input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></label>
-        <button className="secondary" onClick={() => setFilters({ species: '', from: '', to: '' })}>Clear</button>
+    <section className="bs-panel"><div className="bs-panel-head"><h2>Records</h2>{records.data && <span className="is-muted" role="status">{records.data.length} {records.data.length === 1 ? 'record' : 'records'}</span>}</div>
+      <div className="bs-filters is-three">
+        <label>Species<input type="search" value={filters.species} onChange={filter('species')} placeholder="Search species"/></label>
+        <label>From<input type="date" value={filters.from} onChange={filter('from')}/></label>
+        <label>To<input type="date" value={filters.to} onChange={filter('to')}/></label>
+        <button type="button" className="bs-button" onClick={() => setFilters(NO_FILTERS)} disabled={!filtered}>Clear</button>
       </div>
-
-      <div className="panel table-wrap">
-        <table>
-          <thead><tr><th>ID</th><th>Species</th><th>Confidence</th><th>Location</th><th>Detected at</th><th>Camera</th><th>Actions</th></tr></thead>
-          <tbody>
-            {rows.map((d) => (
-              <tr key={d.id}>
-                <td>{d.id}</td><td>{d.species}</td><td>{d.confidence}%</td><td>{d.location}</td>
-                <td>{fmt(d.detectedAt)}</td><td>{d.cameraId ?? '-'}</td>
-                <td>
-                  <button className="small secondary" onClick={() => edit(d)}>Edit</button>
-                  <button className="small danger" onClick={() => remove(d.id)}>Delete</button>
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && <tr><td colSpan="7" className="muted">No records found.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-    </>
-  );
+      <RecordState records={records} what="Detections" empty={filtered ? ['No detection matches', 'Change or clear the filters.'] : ['No detections yet', 'Detections added here or sent by the cameras will appear in this list.']}>{(rows) => <div className="bs-table-wrap"><table className="bs-table">
+        <thead><tr><th>ID</th><th>Species</th><th className="is-num">Confidence</th><th>Location</th><th>Detected</th><th>Camera</th><th><span className="bs-sr">Actions</span></th></tr></thead>
+        <tbody>{rows.map((row) => <tr key={row.id}><td>{row.id}</td><td><b>{row.species}</b></td><td className="is-num">{row.confidence ?? '—'}{row.confidence != null && '%'}</td><td>{row.location || '—'}</td><td>{fmt(row.detectedAt)}</td><td>{row.cameraId ?? '—'}</td>
+          <td><span className="bs-row-actions"><button type="button" className="bs-button is-small" onClick={() => edit(row)}>Edit</button><button type="button" className="bs-button is-small is-danger" disabled={change.busy} onClick={() => remove(row)}><Icon name="close" size={14}/>Delete</button></span></td></tr>)}</tbody>
+      </table></div>}</RecordState>
+    </section>
+  </RecordPage>;
 }

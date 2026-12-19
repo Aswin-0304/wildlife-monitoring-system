@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useWorkspaceReady } from '../auth/entry.jsx';
 import { can } from '../auth/roles.js';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
-import { EmptyState, PRODUCT_NAMES, Resource, Status, ago, useScope } from '../components/station/parts.jsx';
+import { EmptyState, PRODUCT_NAMES, PageHead, Resource, Status, ago, useScope } from '../components/station/parts.jsx';
 import { useResource } from '../hooks/useResource.js';
 import { POLL_MS, setViewer, stationSource } from '../services/stations/index.js';
 
@@ -14,13 +14,16 @@ const HARDWARE = { 'fence-node': 'Fence Node', 'camera-node': 'Camera Node' };
 /** One list for both products (SRS FR-DEV-017 to 021, 025 to 028). Reading only: changes need the backend. */
 export default function Repairs({ user, onLogout }) {
   setViewer(can(user, 'company'));
-  const { scenario, stationLink } = useScope();
+  const { scenario, link, stationLink } = useScope();
   const repairs = useResource(`repairs:${scenario}`, stationSource.getRepairs, POLL_MS);
   useWorkspaceReady(Boolean(repairs.data || repairs.error), !repairs.error);
   const [words, setWords] = useState(''), [product, setProduct] = useState(''), [stage, setStage] = useState('unfinished');
   const rows = repairs.data || [], text = words.trim().toLowerCase();
   const shown = rows.filter((row) => (!text || [row.id, row.unitId, row.title, row.stationId, row.forestName, row.technician].join(' ').toLowerCase().includes(text)) && (!product || row.product === product) && (!stage || (stage === 'unfinished' ? row.status !== 'resolved' : row.status === stage)));
-  return <ConsoleShell user={user} onLogout={onLogout} page="repairs"><section className="bs-panel"><div className="bs-panel-head"><h1>Repairs</h1>{repairs.data && <span className="is-muted" role="status">{shown.length} of {rows.length}</span>}</div>
+  const unfinished = rows.filter((row) => row.status !== 'resolved').length;
+  return <ConsoleShell user={user} onLogout={onLogout} page="repairs" crumbs={[['Dashboard', link('/')], ['Repairs']]}>
+    <PageHead title="Repairs" sub="Repair work for camera nodes and fence nodes, in both products.">{repairs.data && <span className={`bs-chip is-${unfinished ? 'warn' : 'ok'}`}>{unfinished ? `${unfinished} not finished` : 'Nothing to repair'}</span>}</PageHead>
+    <section className="bs-panel"><div className="bs-panel-head"><h2>Repair list</h2>{repairs.data && <span className="is-muted" role="status">Showing {shown.length} of {rows.length}</span>}</div>
     {rows.length > 0 && <div className="bs-filters is-two">
       <label>Search<input type="search" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Repair, node, station or technician"/></label>
       <label>Product<select value={product} onChange={(event) => setProduct(event.target.value)}><option value="">All products</option><option value="vision">Zovive Vision</option><option value="fence">Zovive Fence</option></select></label>

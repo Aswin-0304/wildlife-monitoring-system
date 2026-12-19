@@ -35,10 +35,19 @@ const PATHS = {
   fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   close: 'm6 6 12 12M18 6 6 18',
   empty: 'M4 13 7 5h10l3 8v6H4ZM4 13h5l1 2h4l1-2h5',
+  grid: 'M4 4h7v7H4ZM13 4h7v4h-7ZM13 10h7v10h-7ZM4 13h7v7H4Z',
+  live: 'M12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM7.800 7.800a6 6 0 0 0 0 8.400M16.200 7.800a6 6 0 0 1 0 8.400M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14',
+  scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M9 10.500a1 1 0 1 0 0 .1M15 10.500a1 1 0 1 0 0 .1M8.500 15c2 1.600 5 1.600 7 0',
+  chart: 'M4 20h16M7 16v-4M12 16V8M17 16v-6',
+  report: 'M6 3h8l4 4v14H6ZM14 3v4h4M9 12h6M9 16h6',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  contrast: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 3v18',
+  arrow: 'M5 12h14M13 6l6 6-6 6',
 };
 
 export default function Icon({ name, size = 22 }) {
   const common = { width: size, height: size, viewBox: '0 0 24 24', 'aria-hidden': true, focusable: false };
+  if (name === 'contrast') return <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.700"><circle cx="12" cy="12" r="8.500"/><path d="M12 3.500a8.500 8.500 0 0 1 0 17Z" fill="currentColor"/></svg>;
   if (name === 'paw') return <svg {...common} fill="currentColor"><ellipse cx="4.800" cy="11" rx="2" ry="2.700"/><ellipse cx="9" cy="6" rx="2.100" ry="3"/><ellipse cx="15" cy="6" rx="2.100" ry="3"/><ellipse cx="19.200" cy="11" rx="2" ry="2.700"/><path d="M12 11c-3 0-6 4.500-6 7 0 3 3.500 2.500 6 2.500s6 .5 6-2.500c0-2.500-3-7-6-7Z"/></svg>;
   return <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.700" strokeLinecap="round" strokeLinejoin="round"><path d={PATHS[name]}/></svg>;
 }

@@ -31,8 +31,9 @@ function pin({ type, tone, recent }) {
 /**
  * Street and satellite map that can be moved and zoomed.
  * markers: [{ id, type: 'station'|'camera'|'fence', tone, title, status, detail, recent, location, to }]; line: fence wire as [lat, lng][].
+ * compact: a small map with `summary` ([tone, text] rows) beside it, for the dashboard. `wide` spans both columns of a grid.
  */
-export default function LiveMap({ title = 'Map', markers, line = null, lineTone = 'ok' }) {
+export default function LiveMap({ title = 'Map', markers, line = null, lineTone = 'ok', compact = false, summary = [], wide = false }) {
   const navigate = useNavigate(), settled = useEntrySettled();
   const box = useRef(null), map = useRef(null), layers = useRef(null), fitted = useRef(''), go = useRef(navigate);
   go.current = navigate;
@@ -97,14 +98,16 @@ export default function LiveMap({ title = 'Map', markers, line = null, lineTone 
   }, [ready, key]);
 
   const missing = markers.length - placed.length, types = Object.keys(KINDS).filter((type) => markers.some((row) => row.type === type));
-  return <section className="bs-panel" id="map">
+  const legend = <div className="bs-map-legend">{compact ? summary.map(([tone, text]) => <span key={text}><i className={`is-${tone}`}/>{text}</span>)
+    : <>{types.map((type) => <span key={type}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={GLYPH[type]}/></svg>{KINDS[type]}</span>)}{line?.length > 1 && <span><i className="is-line"/>Fence wire</span>}{TONES.filter(([tone]) => markers.some((row) => row.tone === tone)).map(([tone, label]) => <span key={tone}><i className={`is-${tone}`}/>{label}</span>)}</>}
+    <em>{[missing > 0 && `${missing} without a location`, usingMockData && 'Sample positions, not real sites'].filter(Boolean).join(' · ')}</em></div>;
+  return <section className={`bs-panel bs-map-panel ${wide ? 'is-wide' : ''}`} id="map">
     <div className="bs-panel-head"><h2>{title}</h2><div className="bs-head-actions">
-      <div className="bs-switch" role="group" aria-label="Map type">{[['map', 'Map'], ['satellite', 'Satellite']].map(([name, label]) => <button type="button" key={name} aria-pressed={base === name} onClick={() => setBase(name)}>{label}</button>)}</div>
+      {!compact && <div className="bs-switch" role="group" aria-label="Map type">{[['map', 'Map'], ['satellite', 'Satellite']].map(([name, label]) => <button type="button" key={name} aria-pressed={base === name} onClick={() => setBase(name)}>{label}</button>)}</div>}
       <button type="button" className="bs-button" onClick={fit} disabled={!ready || !placed.length}><Icon name="fit" size={18}/>Show all</button></div></div>
-    <div className="bs-map"><div ref={box} className="bs-map-canvas" role="region" aria-label={title}/>
+    <div className={`bs-map-wrap ${compact ? 'is-compact' : ''}`}><div className="bs-map"><div ref={box} className="bs-map-canvas" role="region" aria-label={title}/>
       {!ready && !problem && <div className="bs-map-note is-loading">Loading map…</div>}
       {problem ? <div className="bs-map-note" role="status">{problem}</div> : ready && !placed.length && <div className="bs-map-note" role="status">No locations available yet</div>}</div>
-    <div className="bs-map-legend">{types.map((type) => <span key={type}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={GLYPH[type]}/></svg>{KINDS[type]}</span>)}{line?.length > 1 && <span><i className="is-line"/>Fence wire</span>}{TONES.filter(([tone]) => markers.some((row) => row.tone === tone)).map(([tone, label]) => <span key={tone}><i className={`is-${tone}`}/>{label}</span>)}
-      <em>{[missing > 0 && `${missing} without a location`, usingMockData && 'Sample positions, not real sites'].filter(Boolean).join(' · ')}</em></div>
+    {legend}</div>
   </section>;
 }

@@ -5,9 +5,9 @@ import { can } from '../auth/roles.js';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
 import Icon from '../components/station/Icon.jsx';
 import LiveMap from '../components/station/LiveMap.jsx';
-import { AlertRows, EmptyState, ErrorState, LoadingRows, PRODUCT_NAMES, Resource, Signal, Stat, StationStatus, Status, ago, clock, newestAlerts, uptime, useNow, useScope } from '../components/station/parts.jsx';
+import { AlertRows, EmptyState, ErrorState, Flag, LoadingRows, PageHead, Resource, Signal, Stat, StationStatus, Status, ago, clock, newestAlerts, productsLabel, uptime, useNow, useScope } from '../components/station/parts.jsx';
 import { useResource } from '../hooks/useResource.js';
-import { POLL_MS, setViewer, stationSource } from '../services/stations/index.js';
+import { POLL_MS, setViewer, stationSource, usingMockData } from '../services/stations/index.js';
 import { describeError } from '../services/stations/errors.js';
 import CompanyDashboard from './CompanyDashboard.jsx';
 
@@ -35,7 +35,7 @@ function Station({ id, ...rest }) {
 
 function NoForestData({ user, onLogout }) {
   useWorkspaceReady(true);
-  return <ConsoleShell user={user} onLogout={onLogout}><section className="bs-panel bs-page-state"><EmptyState title="No forest data for this account" hint="Your role manages Executive Admin accounts only. Forests, cameras, fences and live video belong to the Executive Admin."/></section></ConsoleShell>;
+  return <ConsoleShell user={user} onLogout={onLogout} crumbs={[['Dashboard']]}><PageHead title="Dashboard"/><section className="bs-panel bs-page-state"><EmptyState title="No forest data for this account" hint="Your role manages Executive Admin accounts only. Forests, cameras, fences and live video belong to the Executive Admin."/></section></ConsoleShell>;
 }
 
 function FirstStation({ user, onLogout }) {
@@ -44,12 +44,12 @@ function FirstStation({ user, onLogout }) {
   const id = stations.data?.[0]?.id;
   useWorkspaceReady(!id && Boolean(stations.data || stations.error), !stations.error);
   if (id) return <Station id={id} home user={user} onLogout={onLogout}/>;
-  return <ConsoleShell user={user} onLogout={onLogout} page="home"><section className="bs-panel bs-page-state">
+  return <ConsoleShell user={user} onLogout={onLogout} page="overview" crumbs={[['Dashboard']]}><PageHead title="Dashboard"/><section className="bs-panel bs-page-state">
     {stations.error ? <ErrorState error={stations.error} onRetry={stations.retry}/> : stations.data ? <EmptyState title="No base stations yet" hint="Base stations in your forests will appear here."/> : <LoadingRows rows={6}/>}
   </section></ConsoleShell>;
 }
 
-const NETWORK = { connected: ['Connected', 'ok'], weak: ['Weak connection', 'warn'], disconnected: ['Not connected', 'bad'] };
+const NETWORK = { connected: ['Connected', 'ok', 'Network connected'], weak: ['Weak connection', 'warn', 'Weak network connection'], disconnected: ['Not connected', 'bad', 'Network not connected'] };
 const missing = <em>Not available</em>;
 const kv = (value) => (value === null ? null : `${value.toFixed(1)} kV`);
 
@@ -90,27 +90,43 @@ function StationDashboard({ id, section, scope, home, user, onLogout }) {
     ...(showFence ? fenceNodes.data || [] : []).map((node) => ({ key: `n${node.id}`, title: node.id, detail: 'Fence node', to: open('fence') })),
   ];
   const available = products.length ? Object.keys(PAGES).filter((key) => !PAGES[key][2] || products.includes(PAGES[key][2])) : [];
-  const sections = [!home && products.length > 0 && ['overview', 'Overview', 'station', open(), !section], ...available.map((key) => [key, PAGES[key][0], PAGES[key][1], open(key), section === key]), ...(products.length && !section ? [['map', 'Map', 'map'], ['system', 'System Health', 'pulse']] : [])].filter(Boolean);
-  const shell = { user, onLogout, page: home ? 'home' : 'station', products, alerts: products.length ? shownAlerts : null, searchItems, sections };
+  const crumbs = [['All base stations', link('/stations')], [info?.forestName || (info ? 'Forest not available' : null)], [info?.id || id, section ? open() : null], section && PAGES[section] && [PAGES[section][0]]].filter((crumb) => crumb && crumb[0]);
+  const shell = { user, onLogout, page: section || 'overview', station: info ? { id: info.id, products } : null, stationHome: home, products, alerts: products.length ? shownAlerts : null, searchItems, crumbs, jumps: products.length && !section ? ['nodes', 'map', 'system'] : [] };
 
-  if (!info) return <ConsoleShell {...shell}><section className="bs-panel bs-page-state">
+  if (!info) return <ConsoleShell {...shell}><PageHead title={station.loading ? 'Base station' : 'Base station not available'}/><section className="bs-panel bs-page-state">
     {station.loading ? <LoadingRows rows={6}/> : <ErrorState error={station.error} title={station.error?.kind === 'not-found' ? `Base station ${id} was not found` : undefined} onRetry={station.retry}><Link className="bs-button" to={link('/stations')}>All base stations</Link></ErrorState>}
   </section></ConsoleShell>;
 
   if (section && !available.includes(section)) return <Navigate to={open()} replace/>;
-  const { system } = info, [network, networkTone] = NETWORK[system.network] || [];
+  const { system } = info, [network, networkTone, networkLine] = NETWORK[system.network] || [];
   const markers = [
     { id: 'station', type: 'station', title: info.name || info.id, status: { online: 'Online', offline: 'Offline', unknown: 'Status unknown' }[info.status], tone: { online: 'ok', offline: 'bad', unknown: 'muted' }[info.status], location: info.location },
     ...(showVision ? cameras.data || [] : []).map((row) => ({ id: row.id, type: 'camera', title: `${row.id} · ${row.name || 'Camera'}`, status: { online: 'Online', offline: 'Offline', unknown: 'Status unknown' }[row.status], tone: { online: 'ok', offline: 'bad', unknown: 'muted' }[row.status], location: row.location, recent: Boolean(latest[row.id]), detail: latest[row.id] ? `${latest[row.id].species} seen ${ago(latest[row.id].detectedAt)}` : '' })),
     ...(showFence ? fenceNodes.data || [] : []).map((row) => ({ id: row.id, type: 'fence', title: row.id, status: NODE_STATUS[row.status][0], tone: NODE_STATUS[row.status][1], location: row.location, detail: ago(row.lastHeartbeatAt) ? `Last heard from ${ago(row.lastHeartbeatAt)}` : '' })),
   ];
   const wire = { line: showFence ? fence.data?.line : null, lineTone: fence.data?.breakDistanceM != null ? 'bad' : fence.data?.outgoingKv == null ? 'muted' : 'ok' };
-  return <ConsoleShell {...shell}>
-    <div className="bs-crumbs">
-      <nav aria-label="Breadcrumb"><Link to={link('/stations')}>Base Stations</Link><Icon name="right" size={14}/><span>{info.forestName || 'Forest not available'}</span><Icon name="right" size={14}/>{section ? <><Link to={open()}>{info.name || info.id}</Link><Icon name="right" size={14}/><h1>{PAGES[section][0]}</h1></> : <h1>{info.name || info.id}</h1>}</nav>
-      <div className="bs-crumb-status"><StationStatus status={info.status}/><span className="bs-divider"/><span>Last update: {ago(info.lastSyncAt) || 'not available'}</span>
-        {hasVision && hasFence && (!section || section === 'alerts') && <div className="bs-switch" role="group" aria-label="Show">{[['all', 'All'], ['vision', 'Vision'], ['fence', 'Fence']].map(([key, label]) => <button type="button" key={key} aria-pressed={view === key} onClick={() => setView(key)}>{label}</button>)}</div>}</div>
-    </div>
+  const activeCount = shownAlerts.data ? newestAlerts(shownAlerts.data).length : null;
+  const summary = [
+    showVision && cameras.data && ['ok', `${cameras.data.length} ${cameras.data.length === 1 ? 'camera' : 'cameras'}`],
+    showFence && fenceNodes.data && ['info', `${fenceNodes.data.length} fence ${fenceNodes.data.length === 1 ? 'node' : 'nodes'}`],
+    showVision && detections.data && ['warn', `${Object.keys(latest).length} recent ${Object.keys(latest).length === 1 ? 'detection' : 'detections'}`],
+    activeCount !== null && ['bad', `${activeCount} active ${activeCount === 1 ? 'alert' : 'alerts'}`],
+  ].filter(Boolean);
+  const footer = <>
+    <span className={`is-${networkTone || 'muted'}`}>● {networkLine || 'Network status not available'}</span>
+    <span>Upload speed · <b>{system.uploadMbps !== null ? `${system.uploadMbps} Mbps` : '—'}</b></span>
+    <span>Last update · <b>{ago(info.lastSyncAt) || '—'}</b></span>
+    <span>Station uptime · <b>{uptime(system.uptimeSeconds) || '—'}</b></span>
+  </>;
+  const viewName = view === 'all' ? productsLabel(products) : productsLabel([view]);
+  const health = <SystemHealth info={info} cameras={showVision ? cameras : null} nodes={visionNodes.data} fence={showFence ? fence : null} streaming={streams.count} network={network} networkTone={networkTone}/>;
+
+  return <ConsoleShell {...shell} footer={footer}>
+    <PageHead title={section ? PAGES[section][0] : `Dashboard ${viewName}`.trim()} sub={[info.name || info.id, info.forestName].filter(Boolean).join(' · ')}>
+      <StationStatus status={info.status} chip/><span>Last sync {ago(info.lastSyncAt) || 'not available'}</span>
+      {hasVision && hasFence && (!section || section === 'alerts') && <div className="bs-switch" role="group" aria-label="Show">{[['all', 'All'], ['vision', 'Vision'], ['fence', 'Fence']].map(([key, label]) => <button type="button" key={key} aria-pressed={view === key} onClick={() => setView(key)}>{label}</button>)}</div>}
+      {hasFence && section !== 'fence' && <Link className="bs-button" to={open('fence')}>Open in Fence<Icon name="arrow" size={16}/></Link>}
+    </PageHead>
     {offline && <div className="bs-banner" role="alert"><Icon name="antenna" size={26}/><div><b>This base station is offline</b><span>Showing the last data it sent{ago(info.lastSyncAt) ? `, ${ago(info.lastSyncAt)}` : ''}. Live video is not available.</span></div></div>}
     {station.error && <div className="bs-stale" role="status">{describeError(station.error).title}. Station details may be out of date. <button type="button" onClick={station.retry}>Try again</button></div>}
 
@@ -121,34 +137,32 @@ function StationDashboard({ id, section, scope, home, user, onLogout }) {
     : section === 'fence' ? <><Fence fence={fence} nodes={fenceNodes}/><LiveMap title="Fence map" markers={markers.filter((row) => row.type !== 'camera')} {...wire}/></>
     : section === 'alerts' ? <ActiveAlerts resource={shownAlerts}/> : <>
       <div className="bs-stats">
-        {showVision && <Stat to={open('cameras')} icon="camera" resource={cameras} label="Cameras online" value={(rows) => `${rows.filter((row) => row.status === 'online').length} of ${rows.length}`} tone={(rows) => (rows.every((row) => row.status === 'online') ? 'ok' : 'warn')} note={(rows) => { const down = rows.filter((row) => row.status !== 'online').length; return !rows.length ? 'No cameras yet' : down ? `${down} not working` : 'All working'; }}/>}
-        {showFence && <Stat to={open('fence')} icon="bolt" resource={fence} label="Fence power" value={(data) => kv(data.outgoingKv)} tone={(data) => (data.breakDistanceM !== null ? 'bad' : data.outgoingKv > OPTIMAL_KV ? 'ok' : 'warn')} note={(data) => (data.breakDistanceM !== null ? 'Wire is cut' : data.outgoingKv > OPTIMAL_KV ? 'Optimal' : 'Below optimal')}/>}
-        <Stat to={open('alerts')} icon="alert" resource={shownAlerts} label="Active alerts" value={(rows) => newestAlerts(rows).length} tone={(rows, count) => (!count ? 'ok' : newestAlerts(rows)[0].severity === 'critical' ? 'bad' : 'warn')} note={(rows, count) => (count ? 'Needs attention' : 'All clear')}/>
-        {showVision && <Stat to={open('live')} icon="play" tone="info" resource={cameras} label="Live streams" value={(rows) => rows.filter((row) => row.status === 'online' && (row.live || streams.state[row.id]?.url)).length} note={(rows) => `of ${rows.filter((row) => row.status === 'online').length} cameras available`}/>}
-        {showVision && <Stat to={open('detections')} icon="paw" tone="info" resource={detections} label="Detections today" value={(data) => data.todayCount} note={() => 'Since midnight'}/>}
+        {showVision && <Stat to={open('cameras')} art="cameras" resource={cameras} label="Cameras" value={(rows) => rows.length} tone={(rows) => (rows.every((row) => row.status === 'online') ? 'ok' : 'warn')}
+          note={(rows) => { const up = rows.filter((row) => row.status === 'online').length; return !rows.length ? 'No cameras yet' : up === rows.length ? 'All online' : `${up} online · ${rows.length - up} offline`; }}/>}
+        {showFence && <Stat to={open('fence')} art="fence-nodes" resource={fenceNodes} label="Fence nodes" value={(rows) => rows.length} tone={(rows) => (rows.some((row) => row.status === 'not-responding') ? 'bad' : rows.some((row) => row.status !== 'ok') ? 'warn' : 'ok')}
+          note={(rows) => { const count = (status) => rows.filter((row) => row.status === status).length, ok = count('ok'), weak = count('weak-signal'), lost = count('not-responding'); return !rows.length ? 'No fence nodes yet' : [ok && `${ok} OK`, weak && `${weak} ${weak === 1 ? 'warning' : 'warnings'}`, lost && `${lost} not responding`].filter(Boolean).join(' · ') || 'Status not available'; }}/>}
+        <Stat to={open('alerts')} art="active-alerts" resource={shownAlerts} label="Active alerts" value={(rows) => newestAlerts(rows).length} tone={(rows, count) => (!count ? 'ok' : newestAlerts(rows)[0].severity === 'critical' ? 'bad' : 'warn')} note={(rows, count) => (count ? 'Needs attention' : 'All clear')}/>
+        {showVision && <Stat to={open('live')} art="live-streams" tone="info" resource={cameras} label="Live streams" value={(rows) => rows.filter((row) => row.status === 'online' && (row.live || streams.state[row.id]?.url)).length} note={(rows) => `Of ${rows.filter((row) => row.status === 'online').length} available`}/>}
+        {showVision && <Stat to={open('detections')} art="detections-today" resource={detections} label="Detections today" value={(data) => data.todayCount} note={() => 'Since midnight'}/>}
       </div>
-      {showVision && <Cameras resource={cameras} streams={streams} offline={offline} latest={latest}/>}
-      <div className={`bs-columns ${showVision ? '' : 'is-single'}`}>
-        {showVision && <Detections resource={detections}/>}
-        <ActiveAlerts resource={shownAlerts}/>
+      <div className="bs-ops">
+        {showVision ? <Cameras resource={cameras} streams={streams} offline={offline} latest={latest}/> : <Fence fence={fence}/>}
+        <NodeHealth vision={showVision ? visionNodes : null} fence={showFence ? fenceNodes : null} power={showFence ? fence : null} open={open}/>
       </div>
-      {showFence && <Fence fence={fence} nodes={fenceNodes}/>}
-      {showVision && <VisionNodes resource={visionNodes}/>}
-      <LiveMap markers={markers} {...wire}/>
-      <SystemHealth info={info} cameras={showVision ? cameras : null} nodes={visionNodes.data} fence={showFence ? fence : null} streaming={streams.count} network={network} networkTone={networkTone}/>
+      <div className="bs-grid-2 bs-stretch">
+        {showVision ? <Detections resource={detections}/> : <ActiveAlerts resource={shownAlerts}/>}
+        <LiveMap compact markers={markers} summary={summary} {...wire}/>
+      </div>
+      {showVision && <div className="bs-grid-2"><ActiveAlerts resource={shownAlerts}/>{showFence ? <Fence fence={fence}/> : health}</div>}
+      {(!showVision || showFence) && health}
     </>}
-    <section className="bs-panel bs-system" aria-label="Connection">
-      <div><Icon name="link" size={26}/><span>Network · {network ? <b className={`is-${networkTone}`}>{network}</b> : missing}</span></div>
-      <div><Icon name="gauge" size={26}/><span>Upload speed · {system.uploadMbps !== null ? `${system.uploadMbps} Mbps` : missing}</span></div>
-      <div><Icon name="clock" size={26}/><span>Running for · {uptime(system.uptimeSeconds) || missing}</span></div>
-    </section>
     {section !== 'alerts' && <AlertPopup rows={shownAlerts.data} review={open('alerts')}/>}
   </ConsoleShell>;
 }
 
 function ActiveAlerts({ resource }) {
   return <section className="bs-panel" id="alerts"><div className="bs-panel-head"><h2>Active alerts</h2></div>
-          <Resource resource={resource} what="Alerts" isEmpty={(rows) => !newestAlerts(rows).length} empty={{ title: 'No active alerts', hint: 'Problems that need attention will appear here.' }}>{(rows) => <AlertRows rows={newestAlerts(rows).map((row) => ({ ...row, stationId: null, forestName: null }))}/>}</Resource></section>;
+    <Resource resource={resource} what="Alerts" isEmpty={(rows) => !newestAlerts(rows).length} empty={{ title: 'No active alerts', hint: 'Problems that need attention will appear here.' }}>{(rows) => <AlertRows rows={newestAlerts(rows).map((row) => ({ ...row, stationId: null, forestName: null }))}/>}</Resource></section>;
 }
 
 /** On-screen pop-up for a critical alert (FR-ALR-005). Closing it keeps the alert in the list. */
@@ -157,8 +171,8 @@ function AlertPopup({ rows, review }) {
   const [closed, setClosed] = useState([]);
   const alert = newestAlerts(rows || []).find((row) => row.severity === 'critical' && !closed.includes(row.id));
   if (!alert) return null;
-  return <div className="bs-popup" role="alertdialog" aria-label="Critical alert"><Icon name="alert" size={28}/><div><b>{alert.title}</b><span>{[alert.detail, ago(alert.createdAt)].filter(Boolean).join(' · ')}</span>
-    <button type="button" className="bs-button" onClick={() => { setClosed([...closed, alert.id]); navigate(review); }}>Review</button></div>
+  return <div className="bs-popup" role="alertdialog" aria-label="Critical alert"><Icon name="alert" size={26}/><div><b>{alert.title}</b><span>{[alert.detail, ago(alert.createdAt)].filter(Boolean).join(' · ')}</span>
+    <button type="button" className="bs-button is-primary" onClick={() => { setClosed([...closed, alert.id]); navigate(review); }}>Review</button></div>
     <button type="button" className="bs-icon-button" aria-label="Close" onClick={() => setClosed([...closed, alert.id])}><Icon name="close"/></button></div>;
 }
 
@@ -198,9 +212,9 @@ function Cameras({ resource, streams, offline, latest, full = false }) {
   const live = rows.filter((camera) => streams.state[camera.id]?.url);
   return <section className="bs-panel" id="cameras"><div className="bs-panel-head"><h2>Cameras</h2>
     {rows.length > 0 && <div className="bs-head-actions">{!full && rows.length > CAMERAS_SHOWN && <button type="button" className="bs-button" onClick={() => setAll(!all)}>{all ? 'Show less' : `+${rows.length - CAMERAS_SHOWN} more`}</button>}
-      {live.length > 1 && <button type="button" className="bs-button" onClick={() => live.forEach((camera) => streams.stop(camera.id))}><Icon name="stop" size={20}/>Stop all</button>}
-      <button type="button" className="bs-button is-primary" disabled={!canStart.length} title="Start every online camera shown below" onClick={() => canStart.forEach((camera) => streams.start(camera.id))}><Icon name="play" size={20}/>Go live all</button></div>}</div>
-    <Resource resource={resource} what="Cameras" rows={4} empty={{ title: 'No cameras yet', hint: 'Cameras connected to this base station will appear here.' }}>{() => <div className="bs-cameras">{shown.map((camera) => <CameraTile key={camera.id} camera={camera} stream={streams.state[camera.id]} streams={streams} offline={offline} detection={latest[camera.id]}/>)}</div>}</Resource>
+      {live.length > 1 && <button type="button" className="bs-button" onClick={() => live.forEach((camera) => streams.stop(camera.id))}><Icon name="stop" size={18}/>Stop all</button>}
+      <button type="button" className="bs-button is-primary" disabled={!canStart.length} title="Start every online camera shown below" onClick={() => canStart.forEach((camera) => streams.start(camera.id))}><Icon name="play" size={18}/>Go live all</button></div>}</div>
+    <Resource resource={resource} what="Cameras" rows={4} empty={{ title: 'No cameras yet', hint: 'Cameras connected to this base station will appear here.' }}>{() => <div className={`bs-cameras ${full ? 'is-full' : ''}`}>{shown.map((camera) => <CameraTile key={camera.id} camera={camera} stream={streams.state[camera.id]} streams={streams} offline={offline} detection={latest[camera.id]}/>)}</div>}</Resource>
   </section>;
 }
 
@@ -216,22 +230,23 @@ function CameraTile({ camera, stream = {}, streams, offline, detection }) {
   const image = camera.snapshotUrl && camera.snapshotUrl !== badImage ? camera.snapshotUrl : null;
   const note = stream.error ? 'Live video could not start' : stream.ended ? 'Stopped after 5 minutes without activity' : '';
   let body;
-  if (!online) body = <div className="bs-tile-state"><Icon name="antenna" size={48}/><b className={camera.status === 'unknown' && !offline ? '' : 'is-bad'}>{camera.status === 'unknown' && !offline ? 'Status not available' : 'Camera offline'}</b><span>{ago(camera.lastSeenAt) ? `Last seen ${ago(camera.lastSeenAt)}` : 'Last seen time not available'}</span></div>;
+  if (!online) body = <div className="bs-tile-state"><Icon name="camera" size={30}/><b className={camera.status === 'unknown' && !offline ? '' : 'is-bad'}>{camera.status === 'unknown' && !offline ? 'Status not available' : 'Camera offline'}</b><span>{ago(camera.lastSeenAt) ? `Last seen ${ago(camera.lastSeenAt)}` : 'Last seen time not available'}</span></div>;
   else if (live) body = <><video src={stream.url} poster={image || undefined} autoPlay muted loop playsInline onError={() => streams.fail(camera.id)} aria-label={`Live video from ${camera.id}`}/>
-    <div className="bs-tile-live"><button type="button" className="bs-button" onClick={() => streams.keep(camera.id)}>Keep watching</button><button type="button" className="bs-button" onClick={() => streams.stop(camera.id)}><Icon name="stop" size={18}/>Stop live</button></div></>;
-  else body = <>{image ? <img src={image} alt={`Latest picture from ${camera.id}`} onError={() => setBadImage(image)}/> : !note && <div className="bs-tile-state is-behind"><Icon name="camera" size={40}/><span>No picture available</span></div>}
-    <div className={`bs-tile-action ${image ? 'is-dim' : ''}`}>{note && <span role={stream.error ? 'alert' : 'status'}><b>{note}</b></span>}<button type="button" className="bs-button is-primary" disabled={stream.busy} aria-label={`Go live, ${camera.id}`} onClick={() => streams.start(camera.id)}><Icon name="play" size={18}/>{stream.busy ? 'Connecting…' : stream.error ? 'Try again' : 'Go live'}</button></div></>;
+    <div className="bs-tile-live"><button type="button" className="bs-button" onClick={() => streams.keep(camera.id)}>Keep watching</button><button type="button" className="bs-button" onClick={() => streams.stop(camera.id)}><Icon name="stop" size={16}/>Stop live</button></div></>;
+  else body = <>{image ? <img src={image} alt={`Latest picture from ${camera.id}`} onError={() => setBadImage(image)}/> : !note && <div className="bs-tile-state is-behind"><Icon name="camera" size={30}/><span>No picture available</span></div>}
+    <div className={`bs-tile-action ${image ? 'is-dim' : ''}`}>{note && <span role={stream.error ? 'alert' : 'status'}><b>{note}</b></span>}<button type="button" className="bs-button" disabled={stream.busy} aria-label={`Go live, ${camera.id}`} onClick={() => streams.start(camera.id)}><Icon name="play" size={18}/>{stream.busy ? 'Connecting…' : stream.error ? 'Try again' : 'Go live'}</button></div></>;
   return <article className={`bs-tile ${detection ? 'is-detected' : ''}`}>{body}
-    <div className="bs-tags">{live ? <><b className="is-live">LIVE</b><Countdown until={stream.until} onEnd={() => streams.stop(camera.id, true)}/></> : online && image && <b>Picture{ago(camera.snapshotAt) ? ` · ${ago(camera.snapshotAt)}` : ''}</b>}{detection && <b className="is-detection">{detection.species} detected</b>}</div>
+    <div className="bs-tags">{live ? <><b className="is-live">LIVE</b><Countdown until={stream.until} onEnd={() => streams.stop(camera.id, true)}/></> : online && image && <b>Snapshot{ago(camera.snapshotAt) ? ` · ${ago(camera.snapshotAt)}` : ''}</b>}{detection && <b className="is-detection">{detection.species} detected</b>}</div>
     <footer><span>{camera.id} · {camera.name || 'Name not available'}</span><Signal level={online ? camera.signal : 0}/></footer></article>;
 }
 
 function Detections({ resource, full = false }) {
   const [all, setAll] = useState(false);
   const total = resource.data?.items.length || 0;
-  return <section className="bs-panel" id="detections"><div className="bs-panel-head"><h2>Latest detections</h2>{!full && total > ROWS_SHOWN && <button type="button" className="bs-link" onClick={() => setAll(!all)}>{all ? 'Show less' : 'View all'}</button>}</div>
-    <Resource resource={resource} what="Detections" isEmpty={(data) => !data.items.length} empty={{ title: 'No detections yet', hint: 'Animals seen by the cameras will appear here.' }}>{(data) => <div className="bs-detections">{data.items.slice(0, all || full ? undefined : ROWS_SHOWN).map((item) => <details key={item.id}><summary><Thumb url={item.imageUrl}/><span><b>{item.species} · <em>{item.confidence === null ? '—' : `${Math.round(item.confidence)}%`}</em></b><small>{item.cameraId || 'Unknown camera'} · {clock(item.detectedAt) || 'Time not available'}</small></span><Icon name="right" size={18}/></summary>
-      <dl><dt>Record</dt><dd>{item.id}</dd><dt>Detected</dt><dd>{item.detectedAt && ago(item.detectedAt) ? `${new Date(item.detectedAt).toLocaleString()} (${ago(item.detectedAt)})` : 'Not available'}</dd><dt>Confidence</dt><dd>{item.confidence === null ? 'Not available' : `${item.confidence}%`}</dd><dt>Picture</dt><dd>{item.imageUrl ? 'Available' : 'Not available'}</dd></dl></details>)}</div>}</Resource>
+  return <section className="bs-panel" id="detections"><div className="bs-panel-head"><h2>Detections</h2>{!full && total > ROWS_SHOWN && <button type="button" className="bs-link" onClick={() => setAll(!all)}>{all ? 'Show less' : <>View all<Icon name="arrow" size={15}/></>}</button>}</div>
+    <Resource resource={resource} what="Detections" isEmpty={(data) => !data.items.length} empty={{ title: 'No detections yet', hint: 'Animals seen by the cameras will appear here.' }}>{(data) => <div className="bs-detections">{data.items.slice(0, all || full ? undefined : ROWS_SHOWN).map((item) => <details key={item.id}>
+      <summary><b>{item.species}</b><i className="bs-bar" aria-hidden="true"><u style={{ width: `${Math.max(0, Math.min(100, item.confidence ?? 0))}%` }}/></i><em>{item.confidence === null ? '—' : `${Math.round(item.confidence)}%`}</em><span>{item.cameraId || 'Unknown camera'}</span><time dateTime={item.detectedAt || undefined}>{clock(item.detectedAt) || '—'}</time><Icon name="right" size={16}/></summary>
+      <div className="bs-detail"><Thumb url={item.imageUrl}/><dl><dt>Record</dt><dd>{item.id}</dd><dt>Detected</dt><dd>{item.detectedAt && ago(item.detectedAt) ? `${new Date(item.detectedAt).toLocaleString()} (${ago(item.detectedAt)})` : 'Not available'}</dd><dt>Confidence</dt><dd>{item.confidence === null ? 'Not available' : `${item.confidence}%`}</dd><dt>Camera</dt><dd>{item.cameraId || 'Not available'}</dd></dl></div></details>)}</div>}</Resource>
   </section>;
 }
 
@@ -244,6 +259,23 @@ const NODE_STATUS = { ok: ['Working', 'ok'], 'weak-signal': ['Weak signal', 'war
 const SECTOR_STATUS = { ok: ['Normal', 'ok'], warning: ['Needs attention', 'warn'], fault: ['Fault', 'bad'], unknown: ['Not available', 'muted'] };
 const PART_STATUS = { ok: ['Working', 'ok'], warning: ['Needs attention', 'warn'], failed: ['Failed', 'bad'], unknown: ['Not available', 'muted'] };
 const LOW_BATTERY = 20;
+/** The one thing to say about a node, worst first. */
+const nodeFlag = (node) => (node.status === 'not-responding' ? ['No heartbeat', 'bad'] : node.parts?.camera === 'failed' ? ['Camera failed', 'bad']
+  : node.batteryPercent != null && node.batteryPercent <= LOW_BATTERY ? ['Battery low', 'warn'] : node.status === 'weak-signal' ? ['Weak signal', 'warn'] : node.status === 'unknown' ? ['Not available', 'muted'] : ['OK', 'ok']);
+
+const NODES_SHOWN = 4, WORST = { bad: 0, warn: 1, muted: 2, ok: 3 };
+/** Camera and fence nodes in one short list, the ones that need attention first. Every node is on the Cameras and Fence pages. */
+function NodeHealth({ vision, fence, power, open }) {
+  const reading = power?.data, powerNote = !reading ? null : reading.breakDistanceM !== null ? ['bad', 'Wire cut'] : reading.outgoingKv === null ? null : [reading.outgoingKv > OPTIMAL_KV ? 'ok' : 'warn', `${kv(reading.outgoingKv)} going out`];
+  const list = (resource, what, detail, to) => <Resource resource={resource} what={what} rows={3} empty={{ title: `No ${what.toLowerCase()} yet`, hint: `${what} will appear here.` }}>{(rows) => {
+    const sorted = rows.map((node) => [node, nodeFlag(node)]).sort((a, b) => WORST[a[1][1]] - WORST[b[1][1]]), rest = sorted.slice(NODES_SHOWN), fine = rest.filter(([, [, tone]]) => tone === 'ok').length;
+    return <><ul className="bs-node-rows">{sorted.slice(0, NODES_SHOWN).map(([node, [label, tone]]) => <li key={node.id}><span>{node.id}</span><small>{detail(node)}</small><Flag tone={tone}>{label}</Flag></li>)}</ul>
+      {rest.length > 0 && <Link className="bs-link bs-more" to={to}>{fine === rest.length ? `${rest.length} more, all OK` : `${rest.length} more`}<Icon name="arrow" size={15}/></Link>}</>; }}</Resource>;
+  return <section className="bs-panel" id="nodes"><div className="bs-panel-head"><h2>Node health</h2></div><div className="bs-nodes">
+    {vision && <div><h3 className="bs-kicker">Camera nodes</h3>{list(vision, 'Camera nodes', (node) => (node.batteryPercent === null ? '' : `Battery ${node.batteryPercent}%`), open('cameras'))}</div>}
+    {fence && <div><h3 className="bs-kicker">Fence nodes{powerNote && <span className={`is-${powerNote[0]}`}>{powerNote[1]}</span>}</h3>{list(fence, 'Fence nodes', (node) => (ago(node.lastHeartbeatAt) ? `Heard ${ago(node.lastHeartbeatAt)}` : ''), open('fence'))}</div>}
+  </div></section>;
+}
 
 function Fence({ fence, nodes }) {
   return <section className="bs-panel" id="fence"><div className="bs-panel-head"><h2>Electric fence</h2></div>
@@ -254,8 +286,8 @@ function Fence({ fence, nodes }) {
         <div><span>Power coming back</span><strong>{kv(data.returnKv) || '—'}</strong>{data.returnKv === null && <Status tone="muted">Not available</Status>}</div>
         {data.sectors.map((row) => { const [label, tone] = SECTOR_STATUS[row.status]; return <div key={row.id} className={`is-sector is-${tone}`}><span>{row.name || row.id}</span><Status tone={tone}>{label}</Status></div>; })}
       </div></>}</Resource>
-    <h3 className="bs-subhead">Fence nodes</h3>
-    <Resource resource={nodes} what="Fence nodes" empty={{ title: 'No fence nodes yet', hint: 'Fence nodes will appear here.' }}>{(rows) => <ul className="bs-fence-nodes">{rows.map((node) => { const [label, tone] = NODE_STATUS[node.status]; return <li key={node.id}><span><b>{node.id}</b><small>{ago(node.lastHeartbeatAt) ? `Last heard from ${ago(node.lastHeartbeatAt)}` : 'Last contact not available'}</small></span><Status tone={tone}>{label}</Status></li>; })}</ul>}</Resource>
+    {nodes && <><h3 className="bs-kicker bs-subhead">Fence nodes</h3>
+      <Resource resource={nodes} what="Fence nodes" empty={{ title: 'No fence nodes yet', hint: 'Fence nodes will appear here.' }}>{(rows) => <ul className="bs-fence-nodes">{rows.map((node) => { const [label, tone] = NODE_STATUS[node.status]; return <li key={node.id}><span><b>{node.id}</b><small>{ago(node.lastHeartbeatAt) ? `Last heard from ${ago(node.lastHeartbeatAt)}` : 'Last contact not available'}</small></span><Status tone={tone}>{label}</Status></li>; })}</ul>}</Resource></>}
   </section>;
 }
 
@@ -267,7 +299,7 @@ function VisionNodes({ resource }) {
       return <article key={node.id} className={flags.length ? `is-${flags[0][1]}` : ''}>
         <header><b>{node.id}</b><span>{flags.map(([label, tone]) => <i key={label} className={`is-${tone}`}>{label}</i>)}</span></header>
         <dl>{[['camera', 'Camera'], ['computer', 'Computer'], ['antenna', 'Antenna'], ['power', 'Solar and battery']].map(([part, name]) => { const [label, tone] = PART_STATUS[node.parts[part]]; return <div key={part}><dt>{name}</dt><dd><Status tone={tone}>{label}</Status></dd></div>; })}</dl>
-        <footer><span className={low ? 'is-warn' : ''}><Icon name="battery" size={20}/>{node.batteryPercent === null ? 'Battery not available' : `${node.batteryPercent}%`}</span><span><Icon name="sun" size={18}/>{node.charging === null ? 'Not available' : node.charging ? 'Charging' : 'Not charging'}</span><Signal level={node.signal} named/></footer>
+        <footer><span className={low ? 'is-warn' : ''}><Icon name="battery" size={18}/>{node.batteryPercent === null ? 'Battery not available' : `${node.batteryPercent}%`}</span><span><Icon name="sun" size={16}/>{node.charging === null ? 'Not available' : node.charging ? 'Charging' : 'Not charging'}</span><Signal level={node.signal} named/></footer>
       </article>; })}</div>}</Resource>
   </section>;
 }
@@ -276,9 +308,9 @@ function VisionNodes({ resource }) {
 function SystemHealth({ info, cameras, nodes, fence, streaming, network, networkTone }) {
   const { storageUsedPercent: storage, temperatureC } = info.system, rows = cameras?.data, charge = nodes?.filter((node) => node.charging !== null) || [];
   return <section className="bs-panel" id="system"><div className="bs-panel-head"><h2>System Health</h2></div><div className="bs-health">
-    <div><h3><Icon name="computer" size={20}/>Station computer</h3><dl><dt>Storage used</dt><dd>{storage === null ? missing : `${storage}%`}</dd><dt>Temperature</dt><dd>{temperatureC === null ? missing : `${temperatureC} °C`}</dd></dl></div>
-    {fence && <div><h3><Icon name="fence" size={20}/>Electric fence</h3><dl><dt>Power going out</dt><dd>{kv(fence.data?.outgoingKv ?? null) || missing}</dd><dt>Power coming back</dt><dd>{kv(fence.data?.returnKv ?? null) || missing}</dd></dl></div>}
-    {cameras && <div><h3><Icon name="camera" size={20}/>Wildlife cameras</h3><dl><dt>Online</dt><dd>{rows ? `${rows.filter((row) => row.status === 'online').length} of ${rows.length}` : missing}</dd><dt>You are watching</dt><dd>{streaming ? `${streaming} live` : 'None'}</dd><dt>Solar charging</dt><dd>{charge.length ? `${charge.filter((node) => node.charging).length} of ${charge.length}` : missing}</dd></dl></div>}
-    <div><h3><Icon name="link" size={20}/>Network</h3><dl><dt>Status</dt><dd>{network ? <Status tone={networkTone}>{network}</Status> : missing}</dd><dt>Signal</dt><dd><Signal level={info.signal} named/></dd></dl></div>
+    <div><h3><Icon name="computer" size={19}/>Station computer</h3><dl><dt>Storage used</dt><dd>{storage === null ? missing : `${storage}%`}</dd><dt>Temperature</dt><dd>{temperatureC === null ? missing : `${temperatureC} °C`}</dd></dl></div>
+    {fence && <div><h3><Icon name="fence" size={19}/>Electric fence</h3><dl><dt>Power going out</dt><dd>{kv(fence.data?.outgoingKv ?? null) || missing}</dd><dt>Power coming back</dt><dd>{kv(fence.data?.returnKv ?? null) || missing}</dd></dl></div>}
+    {cameras && <div><h3><Icon name="camera" size={19}/>Wildlife cameras</h3><dl><dt>Online</dt><dd>{rows ? `${rows.filter((row) => row.status === 'online').length} of ${rows.length}` : missing}</dd><dt>You are watching</dt><dd>{streaming ? `${streaming} live` : 'None'}</dd><dt>Solar charging</dt><dd>{charge.length ? `${charge.filter((node) => node.charging).length} of ${charge.length}` : missing}</dd></dl></div>}
+    <div><h3><Icon name="link" size={19}/>Network</h3><dl><dt>Status</dt><dd>{network ? <Status tone={networkTone}>{network}</Status> : missing}</dd><dt>Signal</dt><dd><Signal level={info.signal} named/></dd></dl></div>
   </div></section>;
 }
