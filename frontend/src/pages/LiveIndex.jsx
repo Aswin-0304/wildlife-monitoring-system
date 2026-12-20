@@ -9,7 +9,7 @@ import { POLL_MS, setViewer, stationSource } from '../services/stations/index.js
 
 /** Live monitoring outside one station: choose the base station whose cameras to watch. */
 export default function LiveIndex({ user, onLogout }) {
-  setViewer(can(user, 'company'));
+  setViewer(user);
   const { scenario, link, stationLink } = useScope();
   const stations = useResource(`stations:${scenario}`, (options) => stationSource.listStations(options), POLL_MS);
   useWorkspaceReady(Boolean(stations.data || stations.error), !stations.error);

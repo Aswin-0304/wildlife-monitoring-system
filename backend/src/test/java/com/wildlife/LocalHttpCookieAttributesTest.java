@@ -53,7 +53,7 @@ class LocalHttpCookieAttributesTest {
         UserAccount admin = new UserAccount();
         admin.setUsername("local-admin"); admin.setEmail("local-admin@example.test");
         admin.setPasswordHash(passwordEncoder.encode(AuthenticationIntegrationTest.PASSWORD));
-        admin.setRole(UserRole.ADMIN); admin.setEnabled(true); users.save(admin);
+        admin.setRole(UserRole.EXECUTIVE_ADMIN); admin.setEnabled(true); users.save(admin);
 
         MvcResult csrfResult = mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk()).andReturn();
         String token = mapper.readTree(csrfResult.getResponse().getContentAsString()).get("token").asText();

@@ -161,6 +161,7 @@ export const toRepairs = (raw) => list(raw, 'repairs').map((row) => ({
   severity: oneOf(row.severity, ['high', 'medium', 'low'], null), status: oneOf(row.status, ['open', 'dispatched', 'in-progress', 'resolved'], 'unknown'),
   technician: text(row.technician), updatedAt: text(row.updatedAt),
 }));
+export const toForests = (raw) => list(raw, 'forests').map((row) => ({ id: id(row), name: text(row.name) }));
 export const toNodes = (raw, product) => list(raw, 'nodes').map(toNode(product));
 export const toDetections = (raw) => ({ todayCount: number(raw?.todayCount), items: list(raw?.items, 'detections').map(toDetection) });
 export const toStream = (raw) => {

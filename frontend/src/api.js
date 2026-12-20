@@ -2,10 +2,11 @@ const BASE = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 let csrfToken = '';
 
 class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, problems = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.problems = problems;   // field → message, when the server says which values are wrong
   }
 }
 
@@ -62,12 +63,12 @@ async function request(path, options = {}) {
     return request(path, { ...options, csrfRetried: true });
   }
   if (!response.ok) {
-    let message = `Request failed (${response.status})`;
-    try { const body = await response.json(); if (body.message) message = body.message; } catch { /* Non-JSON security errors are expected. */ }
+    let message = `Request failed (${response.status})`, problems = null;
+    try { const body = await response.json(); if (body.message) message = body.message; if (body.problems) problems = body.problems; } catch { /* Non-JSON security errors are expected. */ }
     if (response.status === 401 && !['/api/auth/login', '/api/auth/me', '/api/auth/csrf', '/api/auth/logout'].includes(path)) {
       window.dispatchEvent(new Event('zovive:unauthorized'));
     }
-    throw new ApiError(message, response.status);
+    throw new ApiError(message, response.status, problems);
   }
   return response.status === 204 ? null : response.json();
 }
@@ -78,8 +79,23 @@ export const authApi = {
     method: 'POST', body: JSON.stringify({ identifier, password, rememberMe }), timeoutMs: WAKE_TIMEOUT_MS,
   }),
   logout: () => request('/api/auth/logout', { method: 'POST', timeoutMs: 8000 }),
-  users: () => request('/api/admin/users'),
-  createUser: (account) => request('/api/admin/users', { method: 'POST', body: JSON.stringify(account) }),
+};
+
+/** Accounts. The server decides what each role may see and change (SRS section 2.2); these only send the request. */
+export const usersApi = {
+  list: () => request('/api/users'),
+  create: (account) => request('/api/users', { method: 'POST', body: JSON.stringify(account) }),
+  update: (id, changes) => request(`/api/users/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(changes) }),
+  remove: (id, reason) => request(`/api/users/${encodeURIComponent(id)}${reason ? `?reason=${encodeURIComponent(reason)}` : ''}`, { method: 'DELETE' }),
+  assignForestAdmin: (identifier, forests, reason) => request('/api/users/forest-admin-assignments', { method: 'POST', body: JSON.stringify({ identifier, forests, reason }) }),
+  history: () => request('/api/users/audit'),
+};
+
+/** Global Admin Settings (SRS FR-SET-001 to 012): read and saved by an Executive Admin; the workspace part is for every role. */
+export const settingsApi = {
+  get: () => request('/api/settings'),
+  save: (values) => request('/api/settings', { method: 'PUT', body: JSON.stringify(values) }),
+  workspace: () => request('/api/settings/workspace'),
 };
 
 export const api = {

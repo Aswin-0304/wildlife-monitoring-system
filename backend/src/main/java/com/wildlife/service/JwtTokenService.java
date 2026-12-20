@@ -38,6 +38,7 @@ public class JwtTokenService {
                 .subject(user.getUsername())
                 .id(tokenId)
                 .claim("uid", user.getId())
+                .claim("ver", user.currentSessionVersion())
                 .claim("roles", List.of(user.getRole().name()))
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).type("JWT").build();

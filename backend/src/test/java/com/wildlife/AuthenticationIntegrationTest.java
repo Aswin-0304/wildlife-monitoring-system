@@ -61,8 +61,8 @@ class AuthenticationIntegrationTest {
     @BeforeEach
     void seedAccounts() {
         users.deleteAll();
-        createUser("field-admin", "admin@example.test", UserRole.ADMIN);
-        createUser("field-officer", "officer@example.test", UserRole.FOREST_OFFICER);
+        createUser("field-admin", "admin@example.test", UserRole.EXECUTIVE_ADMIN);
+        createUser("field-officer", "officer@example.test", UserRole.RANGER);
     }
 
     @Test
@@ -113,7 +113,7 @@ class AuthenticationIntegrationTest {
                 .andExpect(header().string("Access-Control-Allow-Origin", FRONTEND_ORIGIN))
                 .andExpect(header().string("Access-Control-Allow-Credentials", "true"))
                 .andExpect(jsonPath("$.user.username").value("field-admin"))
-                .andExpect(jsonPath("$.user.role").value("ADMIN"))
+                .andExpect(jsonPath("$.user.role").value("EXECUTIVE_ADMIN"))
                 .andExpect(jsonPath("$.token").doesNotExist())
                 .andExpect(jsonPath("$.user.passwordHash").doesNotExist())
                 .andReturn();
@@ -193,26 +193,26 @@ class AuthenticationIntegrationTest {
     }
 
     @Test
-    void adminSessionReachesMeDashboardAndAdminRoutes() throws Exception {
+    void adminSessionReachesMeDashboardAndAccounts() throws Exception {
         Login admin = login("field-admin", false);
         mvc.perform(get("/api/auth/me").header("Origin", FRONTEND_ORIGIN).cookie(admin.authCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("field-admin"))
-                .andExpect(jsonPath("$.role").value("ADMIN"));
+                .andExpect(jsonPath("$.role").value("EXECUTIVE_ADMIN"));
         mvc.perform(get("/api/dashboard/stats").cookie(admin.authCookie)).andExpect(status().isOk());
-        mvc.perform(get("/api/admin/users").cookie(admin.authCookie)).andExpect(status().isOk());
+        mvc.perform(get("/api/users").cookie(admin.authCookie)).andExpect(status().isOk());
     }
 
     @Test
     void protectedRoutesRejectAnonymousRequests() throws Exception {
-        for (String path : new String[]{"/api/auth/me", "/api/dashboard/stats", "/api/admin/users", "/api/detections"}) {
+        for (String path : new String[]{"/api/auth/me", "/api/dashboard/stats", "/api/users", "/api/detections"}) {
             mvc.perform(get(path)).andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.message").value("Authentication required."));
         }
         // A valid CSRF token is not a substitute for authentication.
         Csrf csrf = csrf();
-        mvc.perform(withCsrf(post("/api/admin/users"), csrf).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"new-officer\",\"email\":\"new-officer@example.test\",\"password\":\"A-Strong-Test-Password-2026\",\"role\":\"FOREST_OFFICER\"}"))
+        mvc.perform(withCsrf(post("/api/users"), csrf).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"new-officer\",\"email\":\"new-officer@example.test\",\"password\":\"A-Strong-Test-Password-2026\",\"role\":\"RANGER\",\"forests\":[\"F-A\"]}"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -230,7 +230,7 @@ class AuthenticationIntegrationTest {
         assertTrue(attributes.containsAll(List.of("Max-Age=0", "Path=/api", "HttpOnly", "Secure", "SameSite=None")), expired);
 
         mvc.perform(get("/api/auth/me").cookie(admin.authCookie)).andExpect(status().isUnauthorized());
-        mvc.perform(get("/api/admin/users").cookie(admin.authCookie)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/users").cookie(admin.authCookie)).andExpect(status().isUnauthorized());
         // Logout keeps its CSRF protection.
         mvc.perform(post("/api/auth/logout").cookie(admin.authCookie)).andExpect(status().isForbidden());
     }
@@ -256,20 +256,22 @@ class AuthenticationIntegrationTest {
 
         // The JWT is revoked server-side, so even a browser that kept the cookie cannot reach protected routes.
         assertEquals(revokedBefore + 1, revokedTokens.count());
-        for (String path : new String[]{"/api/auth/me", "/api/dashboard/stats", "/api/admin/users"}) {
+        for (String path : new String[]{"/api/auth/me", "/api/dashboard/stats", "/api/users"}) {
             mvc.perform(get(path).cookie(admin.authCookie)).andExpect(status().isUnauthorized());
         }
     }
 
     @Test
-    void logoutRevokesTheTokenAndOfficerCannotUseAdminRoutes() throws Exception {
+    void logoutRevokesTheTokenAndRangerCannotCreateAccounts() throws Exception {
         Login officer = login("field-officer", false);
         mvc.perform(get("/api/auth/me").cookie(officer.authCookie))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("FOREST_OFFICER"));
-        mvc.perform(get("/api/admin/users").cookie(officer.authCookie)).andExpect(status().isForbidden());
-        mvc.perform(post("/api/admin/users").cookie(officer.authCookie, officer.csrf.cookie)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("RANGER"));
+        // A Ranger manages no accounts: the list is empty and creating one is refused.
+        mvc.perform(get("/api/users").cookie(officer.authCookie)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.users").isEmpty()).andExpect(jsonPath("$.creatableRoles").isEmpty());
+        mvc.perform(post("/api/users").cookie(officer.authCookie, officer.csrf.cookie)
                         .header("X-XSRF-TOKEN", officer.csrf.token).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"new-officer\",\"email\":\"new-officer@example.test\",\"password\":\"A-Strong-Test-Password-2026\",\"role\":\"FOREST_OFFICER\"}"))
+                        .content("{\"username\":\"new-officer\",\"email\":\"new-officer@example.test\",\"password\":\"A-Strong-Test-Password-2026\",\"role\":\"RANGER\",\"forests\":[\"F-A\"]}"))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/api/auth/logout").cookie(officer.authCookie, officer.csrf.cookie)
                         .header("X-XSRF-TOKEN", officer.csrf.token))
@@ -278,12 +280,12 @@ class AuthenticationIntegrationTest {
         mvc.perform(get("/api/auth/me").cookie(officer.authCookie)).andExpect(status().isUnauthorized());
 
         Login admin = login("field-admin", false);
-        mvc.perform(get("/api/admin/users").cookie(admin.authCookie))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].role").exists());
-        mvc.perform(post("/api/admin/users").cookie(admin.authCookie, admin.csrf.cookie)
+        mvc.perform(get("/api/users").cookie(admin.authCookie))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.users[0].role").value("RANGER"));
+        mvc.perform(post("/api/users").cookie(admin.authCookie, admin.csrf.cookie)
                         .header("X-XSRF-TOKEN", admin.csrf.token).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"new-officer\",\"email\":\"new-officer@example.test\",\"password\":\"A-Strong-Test-Password-2026\",\"role\":\"FOREST_OFFICER\"}"))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.role").value("FOREST_OFFICER"))
+                        .content("{\"username\":\"new-officer\",\"email\":\"new-officer@example.test\",\"password\":\"A-Strong-Test-Password-2026\",\"role\":\"RANGER\",\"forests\":[\"F-A\"]}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.role").value("RANGER"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
     }
 

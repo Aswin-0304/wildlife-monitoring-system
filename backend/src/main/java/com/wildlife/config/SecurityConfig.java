@@ -1,5 +1,15 @@
 package com.wildlife.config;
 
+import com.wildlife.entity.UserAccount;
+import com.wildlife.repository.UserAccountRepository;
+import com.wildlife.service.SettingsService;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import java.util.List;
+
 import com.wildlife.repository.RevokedJwtRepository;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,8 +34,6 @@ import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
@@ -90,14 +98,23 @@ public class SecurityConfig {
         return configuration.getAuthenticationManager();
     }
 
-    @Bean
-    JwtAuthenticationConverter jwtAuthenticationConverter() {
-        JwtGrantedAuthoritiesConverter authorities = new JwtGrantedAuthoritiesConverter();
-        authorities.setAuthoritiesClaimName("roles");
-        authorities.setAuthorityPrefix("ROLE_");
-        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(authorities);
-        return converter;
+    /**
+     * The role is read from the database on every request, not from the token, so a deactivated account, a reset
+     * password (which raises the session version) or a changed role takes effect at once (SRS FR-USR-019/021). A token that no longer matches is refused.
+     */
+    // Not a bean: Spring MVC would also register it as a type converter.
+    static Converter<Jwt, AbstractAuthenticationToken> sessionChecker(UserAccountRepository users, SettingsService settings, SessionActivity activity) {
+        return jwt -> {
+            String session = jwt.getSubject() + ':' + jwt.getIssuedAt() + ':' + jwt.getClaims().get("ver");
+            if (!activity.touch(session, java.time.Duration.ofMinutes(settings.current().getSessionTimeoutMinutes())))
+                throw new InvalidBearerTokenException("This session has ended after a period without activity.");
+            UserAccount account = users.findByUsernameIgnoreCase(jwt.getSubject()).orElse(null);
+            Object version = jwt.getClaims().get("ver");
+            boolean valid = account != null && account.isEnabled()
+                    && (version == null ? account.currentSessionVersion() == 0 : version instanceof Number number && number.intValue() == account.currentSessionVersion());
+            if (!valid) throw new InvalidBearerTokenException("This session has ended.");
+            return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + account.getRole().name())), account.getUsername());
+        };
     }
 
     // Endpoints that must keep working with an expired, revoked or old-key auth cookie (for example after a backend
@@ -134,7 +151,9 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http,
                                             CookieCsrfTokenRepository csrfRepository,
                                             BearerTokenResolver bearerTokenResolver,
-                                            JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
+                                            UserAccountRepository users,
+                                            SettingsService settings,
+                                            SessionActivity activity) throws Exception {
         http
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfRepository)
@@ -157,12 +176,17 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         // Logout must always be able to clear the cookie (CSRF still applies); it revokes the token itself.
                         .requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/auth/logout").permitAll()
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/**").hasAnyRole("ADMIN", "FOREST_OFFICER")
+                        // Every role, including the Super Admin, signs in and manages the accounts below it.
+                        .requestMatchers("/api/auth/me", "/api/users", "/api/users/**").authenticated()
+                        // Names, formats and the idle timeout every screen needs; the full Admin Settings are Executive Admin only (FR-SET-012).
+                        .requestMatchers("/api/settings/workspace").authenticated()
+                        .requestMatchers("/api/settings", "/api/settings/**").hasRole("EXECUTIVE_ADMIN")
+                        // Forest data and video: never the Super Admin (SRS FR-USR-009).
+                        .requestMatchers("/api/**").hasAnyRole("EXECUTIVE_ADMIN", "FOREST_ADMIN", "RANGER")
                         .anyRequest().permitAll())
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .bearerTokenResolver(bearerTokenResolver)
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)));
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(sessionChecker(users, settings, activity))));
         return http.build();
     }
 }

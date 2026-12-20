@@ -1,3 +1,4 @@
+import { formatDateTime } from '../settings/workspace.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useWorkspaceReady } from '../auth/entry.jsx';
@@ -22,7 +23,7 @@ const PAGES = { cameras: ['Cameras', 'camera', 'vision'], live: ['Live video', '
 /** "/" is the company dashboard for an Executive Admin and the first assigned station for everyone else. */
 export default function Dashboard({ user, onLogout, forests = false }) {
   const { stationId, section } = useParams(), company = can(user, 'company');
-  setViewer(company);
+  setViewer(user);
   if (!can(user, 'forest-data')) return <NoForestData user={user} onLogout={onLogout}/>;
   if (stationId) return <Station id={stationId} section={section} user={user} onLogout={onLogout}/>;
   return company ? <CompanyDashboard forestsOnly={forests} user={user} onLogout={onLogout}/> : <FirstStation user={user} onLogout={onLogout}/>;
@@ -246,7 +247,7 @@ function Detections({ resource, full = false }) {
   return <section className="bs-panel" id="detections"><div className="bs-panel-head"><h2>Detections</h2>{!full && total > ROWS_SHOWN && <button type="button" className="bs-link" onClick={() => setAll(!all)}>{all ? 'Show less' : <>View all<Icon name="arrow" size={15}/></>}</button>}</div>
     <Resource resource={resource} what="Detections" isEmpty={(data) => !data.items.length} empty={{ title: 'No detections yet', hint: 'Animals seen by the cameras will appear here.' }}>{(data) => <div className="bs-detections">{data.items.slice(0, all || full ? undefined : ROWS_SHOWN).map((item) => <details key={item.id}>
       <summary><b>{item.species}</b><i className="bs-bar" aria-hidden="true"><u style={{ width: `${Math.max(0, Math.min(100, item.confidence ?? 0))}%` }}/></i><em>{item.confidence === null ? '—' : `${Math.round(item.confidence)}%`}</em><span>{item.cameraId || 'Unknown camera'}</span><time dateTime={item.detectedAt || undefined}>{clock(item.detectedAt) || '—'}</time><Icon name="right" size={16}/></summary>
-      <div className="bs-detail"><Thumb url={item.imageUrl}/><dl><dt>Record</dt><dd>{item.id}</dd><dt>Detected</dt><dd>{item.detectedAt && ago(item.detectedAt) ? `${new Date(item.detectedAt).toLocaleString()} (${ago(item.detectedAt)})` : 'Not available'}</dd><dt>Confidence</dt><dd>{item.confidence === null ? 'Not available' : `${item.confidence}%`}</dd><dt>Camera</dt><dd>{item.cameraId || 'Not available'}</dd></dl></div></details>)}</div>}</Resource>
+      <div className="bs-detail"><Thumb url={item.imageUrl}/><dl><dt>Record</dt><dd>{item.id}</dd><dt>Detected</dt><dd>{item.detectedAt && ago(item.detectedAt) ? `${formatDateTime(item.detectedAt)} (${ago(item.detectedAt)})` : 'Not available'}</dd><dt>Confidence</dt><dd>{item.confidence === null ? 'Not available' : `${item.confidence}%`}</dd><dt>Camera</dt><dd>{item.cameraId || 'Not available'}</dd></dl></div></details>)}</div>}</Resource>
   </section>;
 }
 

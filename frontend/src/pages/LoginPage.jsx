@@ -117,6 +117,7 @@ export default function LoginPage({ entered = false, onIntent }) {
         </div>
       </section>
     </div>
+    {!entered && location.state?.reason === 'idle' && !connectionError && <div className="auth-notice" role="status">You were signed out after a period without activity. Sign in again to continue.</div>}
     {!entered && (connectionError || slow) && <div className={`auth-notice ${connectionError ? 'is-error' : ''}`} role="status">{connectionError
       ? <><span><b>{connectionError}</b> Check your internet connection, then try again.{import.meta.env.DEV && ' (Development: is backend\\start-local.ps1 running?)'}</span><button type="button" onClick={retry} disabled={retrying}>{retrying ? 'Connecting…' : 'Try again'}</button></>
       : <><i className="auth-ring"/><span><b>The server is starting.</b> After a quiet period this can take up to a minute. {busy ? 'You will be signed in as soon as it answers.' : 'You can fill in your details meanwhile.'}</span></>}</div>}

@@ -56,7 +56,7 @@ class AuthCookieWireFormatTest {
         UserAccount admin = new UserAccount();
         admin.setUsername("wire-admin"); admin.setEmail("wire-admin@example.test");
         admin.setPasswordHash(passwordEncoder.encode(PASSWORD));
-        admin.setRole(UserRole.ADMIN); admin.setEnabled(true); users.save(admin);
+        admin.setRole(UserRole.EXECUTIVE_ADMIN); admin.setEnabled(true); users.save(admin);
 
         // 1. GET /api/auth/csrf: token in the body, same value in a SameSite=None; Secure cookie.
         HttpResponse<String> csrf = send(request("/api/auth/csrf").GET());
@@ -81,7 +81,7 @@ class AuthCookieWireFormatTest {
                 .header("Cookie", "XSRF-TOKEN=" + token).header("X-XSRF-TOKEN", token)
                 .POST(HttpRequest.BodyPublishers.ofString(login)));
         assertEquals(200, signedIn.statusCode(), signedIn.body());
-        assertEquals("ADMIN", mapper.readTree(signedIn.body()).at("/user/role").asText());
+        assertEquals("EXECUTIVE_ADMIN", mapper.readTree(signedIn.body()).at("/user/role").asText());
         String authCookie = setCookie(signedIn, "ZOVIVE_AUTH");
         assertTrue(attributes(authCookie).containsAll(List.of("Path=/api", "Secure", "HttpOnly", "SameSite=None")), authCookie);
         String auth = authCookie.substring(0, authCookie.indexOf(';'));

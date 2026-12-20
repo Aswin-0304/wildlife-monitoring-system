@@ -13,7 +13,12 @@ import org.springframework.util.StringUtils;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
+/**
+ * Creates the first Executive Admin from INITIAL_ADMIN_*, and optionally the first Super Admin from INITIAL_SUPER_ADMIN_*.
+ * Each is skipped once an account with that role exists.
+ */
 @Component
+@org.springframework.core.annotation.Order(2)
 public class InitialAdminBootstrap implements CommandLineRunner {
     private static final Logger log = LoggerFactory.getLogger(InitialAdminBootstrap.class);
     private final Environment environment;
@@ -28,41 +33,45 @@ public class InitialAdminBootstrap implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        if (users.existsByRole(UserRole.ADMIN)) return;
-        String username = environment.getProperty("INITIAL_ADMIN_USERNAME");
-        String email = environment.getProperty("INITIAL_ADMIN_EMAIL");
-        String password = environment.getProperty("INITIAL_ADMIN_PASSWORD");
+        create("INITIAL_ADMIN", UserRole.EXECUTIVE_ADMIN, true);
+        create("INITIAL_SUPER_ADMIN", UserRole.SUPER_ADMIN, false);
+    }
+
+    private void create(String prefix, UserRole role, boolean warnIfMissing) {
+        if (users.existsByRole(role)) return;
+        String username = environment.getProperty(prefix + "_USERNAME");
+        String email = environment.getProperty(prefix + "_EMAIL");
+        String password = environment.getProperty(prefix + "_PASSWORD");
         boolean anyConfigured = StringUtils.hasText(username) || StringUtils.hasText(email) || StringUtils.hasText(password);
         if (!anyConfigured) {
-            log.warn("No administrator account exists yet. Restart with start-local.ps1 and enter the first admin username, email and password.");
+            if (warnIfMissing) log.warn("No Executive Admin account exists yet. Set INITIAL_ADMIN_USERNAME, INITIAL_ADMIN_EMAIL and INITIAL_ADMIN_PASSWORD, then restart.");
             return;
         }
         if (!StringUtils.hasText(username) || !StringUtils.hasText(email) || !StringUtils.hasText(password)) {
-            throw new IllegalStateException("Set INITIAL_ADMIN_USERNAME, INITIAL_ADMIN_EMAIL and INITIAL_ADMIN_PASSWORD together to bootstrap the first admin.");
+            throw new IllegalStateException("Set " + prefix + "_USERNAME, " + prefix + "_EMAIL and " + prefix + "_PASSWORD together.");
         }
         username = username.trim();
         email = email.trim().toLowerCase(Locale.ROOT);
         if (!username.matches("[A-Za-z0-9._-]{3,64}")) {
-            throw new IllegalStateException("INITIAL_ADMIN_USERNAME must be 3–64 letters, numbers, dots, underscores or hyphens.");
+            throw new IllegalStateException(prefix + "_USERNAME must be 3–64 letters, numbers, dots, underscores or hyphens.");
         }
         if (!email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
-            throw new IllegalStateException("INITIAL_ADMIN_EMAIL must be a valid email address.");
+            throw new IllegalStateException(prefix + "_EMAIL must be a valid email address.");
         }
         int passwordBytes = password.getBytes(StandardCharsets.UTF_8).length;
         if (passwordBytes < 16 || passwordBytes > 72) {
-            throw new IllegalStateException("INITIAL_ADMIN_PASSWORD must contain 16–72 characters (BCrypt's safe maximum is 72 bytes).");
+            throw new IllegalStateException(prefix + "_PASSWORD must contain 16–72 characters (BCrypt's safe maximum is 72 bytes).");
         }
         if (users.findByUsernameIgnoreCaseOrEmailIgnoreCase(username, email).isPresent()) {
-            throw new IllegalStateException("The initial admin username or email already belongs to a non-admin account.");
+            throw new IllegalStateException(prefix + ": that username or email already belongs to another account.");
         }
-
-        UserAccount admin = new UserAccount();
-        admin.setUsername(username);
-        admin.setEmail(email);
-        admin.setPasswordHash(passwordEncoder.encode(password));
-        admin.setRole(UserRole.ADMIN);
-        admin.setEnabled(true);
-        users.save(admin);
-        log.info("Initial administrator account created successfully.");
+        UserAccount account = new UserAccount();
+        account.setUsername(username);
+        account.setEmail(email);
+        account.setPasswordHash(passwordEncoder.encode(password));
+        account.setRole(role);
+        account.setEnabled(true);
+        users.save(account);
+        log.info("Initial {} account created.", role);
     }
 }

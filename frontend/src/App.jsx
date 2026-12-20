@@ -5,6 +5,7 @@ import { EntryProvider, MAX_WAIT_MS, PageBoundary, REVEAL_MS, useLayer, useStead
 import { can } from './auth/roles.js';
 import FieldLoader from './components/FieldLoader.jsx';
 import LoginPage from './pages/LoginPage.jsx';
+import IdleWatch from './settings/IdleWatch.jsx';
 const loadDashboard = () => import('./pages/Dashboard.jsx');
 const preloadDashboard = () => { loadDashboard().catch(() => { /* asked for again, and reported, when it is opened */ }); };
 const Dashboard = lazy(loadDashboard);
@@ -16,10 +17,13 @@ const Cameras = lazy(() => import('./pages/Cameras.jsx'));
 const Analytics = lazy(() => import('./pages/Analytics.jsx'));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
 const LiveIndex = lazy(() => import('./pages/LiveIndex.jsx'));
+const MapPage = lazy(() => import('./pages/MapPage.jsx'));
+const Users = lazy(() => import('./pages/Users.jsx'));
 
 function AppRouter() {
   const location = useLocation();
   const { user, checking, stage, slow, signOut } = useAuth();
+  const signOutIdle = useCallback(() => signOut('idle'), [signOut]);
   const atLogin = !checking && !user && location.pathname === '/login';
   const inside = Boolean(user) && !checking;
   // 'ready' once the opened page has its data, 'partial' if part of it failed, 'waiting' if it takes too long.
@@ -47,7 +51,10 @@ function AppRouter() {
   else if (!user) page = <Navigate to="/login" replace state={{ from: location }}/>;
   else if (location.pathname === '/login') page = <Navigate to={location.state?.from?.pathname || '/'} replace/>;
   // A role without forest data only ever gets the message that says so.
-  else if (!can(user, 'forest-data')) page = <Suspense fallback={null}><Dashboard user={user} onLogout={signOut}/></Suspense>;
+  // A Super Admin manages Executive Admin accounts and sees no forest data (SRS 2.2), so its only page is Users.
+  else if (!can(user, 'forest-data')) page = <Suspense fallback={null}>{can(user, 'accounts')
+    ? <Routes><Route path="/users" element={<Users user={user} onLogout={signOut}/>}/><Route path="*" element={<Navigate to="/users" replace/>}/></Routes>
+    : <Dashboard user={user} onLogout={signOut}/>}</Suspense>;
   // Every page after sign-in has the same console frame (components/station/ConsoleShell.jsx).
   else {
     const props = { user, onLogout: signOut }, admin = can(user, 'administration');
@@ -55,6 +62,8 @@ function AppRouter() {
       <Route path="/" element={<Dashboard {...props}/>}/><Route path="/stations" element={<BaseStations {...props}/>}/>
       <Route path="/repairs" element={<Repairs {...props}/>}/><Route path="/forests" element={can(user, 'company') ? <Dashboard {...props} forests/> : <Navigate to="/" replace/>}/>
       <Route path="/stations/:stationId/:section?" element={<Dashboard {...props}/>}/>
+      <Route path="/map" element={<MapPage {...props}/>}/>
+      <Route path="/users" element={can(user, 'accounts') ? <Users {...props}/> : <Navigate to="/" replace/>}/>
       <Route path="/live" element={<LiveIndex {...props}/>}/><Route path="/detections" element={<Detections {...props}/>}/><Route path="/alerts" element={<Alerts {...props}/>}/>
       <Route path="/cameras" element={<Cameras {...props}/>}/><Route path="/analytics" element={<Analytics {...props}/>}/>
       <Route path="/reports" element={admin ? <Analytics {...props} report/> : <Navigate to="/" replace/>}/><Route path="/settings" element={admin ? <Settings {...props}/> : <Navigate to="/" replace/>}/>
@@ -65,6 +74,7 @@ function AppRouter() {
   const status = painted && opened === 'ready' ? 'Workspace ready' : inside ? 'Preparing your dashboard' : stage === 'verifying' ? 'Verifying field access' : 'Connecting to the wildlife intelligence workspace';
   const loader = boot.phase || (login.phase && inside ? login.phase : null);
   return <EntryProvider value={entry}>
+    <IdleWatch user={inside ? user : null} onIdle={signOutIdle}/>
     {page && <div className={`workspace-stage ${covered ? 'is-covered' : ''} ${covered && opened ? 'is-painting' : ''} ${revealing ? 'is-revealing' : ''}`} inert={covered ? '' : undefined}><PageBoundary>{page}</PageBoundary></div>}
     {login.phase && <div key={login.run} className={`login-layer ${inside ? 'is-entered' : ''} ${login.phase === 'leave' ? 'is-leaving' : ''}`}><LoginPage entered={inside} onIntent={preloadDashboard}/></div>}
     <FieldLoader state={loader === 'hold' ? 'on' : loader || 'off'} over={boot.phase ? '' : 'forest'} status={loader ? status : ''}

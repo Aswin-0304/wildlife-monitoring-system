@@ -10,7 +10,7 @@ import { POLL_MS, setViewer, stationSource } from '../services/stations/index.js
 /** SRS FR-DEV-001 to 007: oversight only, so there are no controls for the equipment itself. */
 export default function BaseStations({ user, onLogout }) {
   const company = can(user, 'company');
-  setViewer(company);
+  setViewer(user);
   const { scenario, link, stationLink } = useScope(), [params, setParams] = useSearchParams();
   const stations = useResource(`stations:${scenario}`, stationSource.listStations, POLL_MS);
   useWorkspaceReady(Boolean(stations.data || stations.error), !stations.error);

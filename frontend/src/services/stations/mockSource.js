@@ -1,7 +1,7 @@
 // Sample data with the same functions and shapes as apiSource.js. Names are deliberately neutral ("Sample Forest A"), so
 // nobody can mistake them for a real place. Totals are counted from the same records, so every screen agrees.
 import { StationDataError } from './errors.js';
-import { toAlerts, toCameras, toDetections, toEvents, toFence, toNodes, toOverview, toRepairs, toStation, toStations, toStream } from './mappers.js';
+import { toAlerts, toCameras, toDetections, toEvents, toFence, toNodes, toForests, toOverview, toRepairs, toStation, toStations, toStream } from './mappers.js';
 
 const OPENED = Date.now();
 const minutes = (count) => count * 60000;
@@ -30,9 +30,10 @@ export const currentScenario = () => {
 };
 
 const FORESTS = [{ id: 'F-A', name: 'Sample Forest A' }, { id: 'F-B', name: 'Sample Forest B' }, { id: 'F-C', name: 'Sample Forest C' }];
-let seesAllForests = true;
-/** The Executive Admin sees every forest. Everyone else is treated as assigned to Sample Forest A. */
-export const setMockViewer = (all) => { seesAllForests = all; };
+// null: every forest (the Executive Admin). Otherwise the forests assigned to the signed-in account.
+let viewerForests = null;
+export const setMockViewer = (forests) => { viewerForests = forests; };
+const seesAll = () => viewerForests === null;
 
 const STATIONS = [
   { id: 'SAMPLE-A1', name: 'Forest A, station 1', forestId: 'F-A', products: ['vision', 'fence'], signal: 3, at: [11.732, 76.421], cameras: 8, fenceNodes: 5, up: 2.6, days: 3.2, storage: 46, temp: 41 },
@@ -42,7 +43,7 @@ const STATIONS = [
   { id: 'SAMPLE-C1', name: 'Forest C, station 1', forestId: 'F-C', products: ['vision', 'fence'], signal: 2, at: [11.905, 76.31], cameras: 5, fenceNodes: 4, up: 1.9, days: 5.4, storage: 38, temp: 40 },
 ];
 const forestName = (station) => FORESTS.find((forest) => forest.id === station.forestId).name;
-const visible = () => STATIONS.filter((station) => seesAllForests || station.forestId === 'F-A');
+const visible = () => STATIONS.filter((station) => seesAll() || viewerForests.includes(station.forestId));
 const isOffline = (station, scenario) => (Boolean(station.offline) && scenario !== 'calm') || scenario === 'offline';
 
 const rawStation = (station, scenario) => {
@@ -155,7 +156,7 @@ const count = (rows, ok) => ({ online: rows.filter(ok).length, total: rows.lengt
 
 export const mockSource = {
   getOverview: ({ signal } = {}) => respond(signal, (scenario) => {
-    if (!seesAllForests) throw new StationDataError('forbidden');
+    if (!seesAll()) throw new StationDataError('forbidden');
     if (scenario === 'empty') return toOverview({ forests: [], openRepairs: 0, activeUsers: 1 });
     const nodes = STATIONS.flatMap((station) => [...rawVisionNodes(station, scenario), ...rawFenceNodes(station, scenario)]);
     const partial = scenario === 'partial';
@@ -169,6 +170,7 @@ export const mockSource = {
 
   getRepairs: ({ signal } = {}) => respond(signal, (scenario) => toRepairs(scenario === 'empty' ? [] : REPAIRS.filter((row) => visible().some((station) => station.id === row.stationId)))),
 
+  getForests: ({ signal } = {}) => respond(signal, () => toForests(FORESTS.filter((forest) => seesAll() || viewerForests.includes(forest.id)))),
   listStations: ({ signal } = {}) => respond(signal, (scenario) => toStations(scenario === 'empty' ? [] : visible().map((station) => rawStation(station, scenario)))),
   getStation: (id, { signal } = {}) => respond(signal, (scenario) => toStation(rawStation(find(id), scenario))),
   getCameras: (id, { signal } = {}) => respond(signal, (scenario) => {

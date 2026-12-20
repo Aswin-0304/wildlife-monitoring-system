@@ -45,7 +45,7 @@ export default function CompanyDashboard({ user, onLogout, forestsOnly = false }
       <Stat to={link('/forests')} icon="forest" resource={overview} label="Forests" value={(data) => data.forests.length} note={() => 'Under your control'}/>
       <Stat to={link('/stations')} icon="station" resource={stations} label="Base stations online" value={(list) => `${online(list)} of ${list.length}`} tone={(list) => (online(list) === list.length ? 'ok' : 'warn')} note={(list) => (!list.length ? 'No stations yet' : online(list) === list.length ? 'All available' : `${list.length - online(list)} not available`)}/>
       <Stat to={link('/repairs')} icon="wrench" resource={overview} label="Open repairs" value={(data) => data.openRepairs} tone={(data, count) => (count ? 'warn' : 'ok')} note={(data, count) => (count ? 'Work to finish' : 'Nothing to repair')}/>
-      <Stat to="/settings" icon="users" tone="info" resource={overview} label="Active users" value={(data) => data.activeUsers} note={() => 'Across all forests'}/>
+      <Stat to="/users" icon="users" tone="info" resource={overview} label="Active users" value={(data) => data.activeUsers} note={() => 'Across all forests'}/>
     </div>
 
     <div className="bs-grid-2">

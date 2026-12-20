@@ -13,7 +13,7 @@ const HARDWARE = { 'fence-node': 'Fence Node', 'camera-node': 'Camera Node' };
 
 /** One list for both products (SRS FR-DEV-017 to 021, 025 to 028). Reading only: changes need the backend. */
 export default function Repairs({ user, onLogout }) {
-  setViewer(can(user, 'company'));
+  setViewer(user);
   const { scenario, link, stationLink } = useScope();
   const repairs = useResource(`repairs:${scenario}`, stationSource.getRepairs, POLL_MS);
   useWorkspaceReady(Boolean(repairs.data || repairs.error), !repairs.error);

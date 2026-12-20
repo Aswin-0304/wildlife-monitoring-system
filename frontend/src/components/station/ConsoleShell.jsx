@@ -1,3 +1,4 @@
+import { useWorkspace } from '../../settings/workspace.js';
 import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/work-sans';
 import '@fontsource/inter/800.css';
@@ -28,7 +29,7 @@ const savedTheme = () => { try { return localStorage.getItem(THEME_KEY) === 'lig
 export default function ConsoleShell({ user, onLogout, page = '', station = null, stationHome = false, jumps = [], crumbs = [], alerts, searchItems, footer, children }) {
   const navigate = useNavigate(), location = useLocation(), { scenario, link, stationLink } = useScope();
   const operational = can(user, 'forest-data'), admin = can(user, 'administration'), company = can(user, 'company');
-  setViewer(company);
+  setViewer(user);
   const [theme, setTheme] = useState(savedTheme), [menu, setMenu] = useState(''), [navOpen, setNavOpen] = useState(false);
   const [query, setQuery] = useState(''), [searched, setSearched] = useState(false), [signingOut, setSigningOut] = useState(false);
   const toggle = (name) => setMenu((open) => (open === name ? '' : name));
@@ -53,7 +54,17 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
   const words = query.trim().toLowerCase();
   const results = words ? findable.filter((item) => `${item.title} ${item.detail}`.toLowerCase().includes(words)).slice(0, 8) : [];
   const choose = (item) => { setQuery(''); setMenu(''); if (item.to) navigate(item.to); else jump(item.section); };
-  const active = alerts?.data?.filter((alert) => alert.active) || [];
+  // Admin Settings decide which alerts the bell shows and whether it counts new ones (SRS FR-SET-004).
+  const { newAlertNotifications, criticalAlertsOnly } = useWorkspace();
+  const active = alerts?.data?.filter((alert) => alert.active && (!criticalAlertsOnly || alert.severity === 'critical')) || [];
+  // Read marks stay on this device, per account, until the alert itself is resolved.
+  const readKey = `zovive.read-alerts.${user.username}`;
+  const [read, setRead] = useState(() => { try { return JSON.parse(localStorage.getItem(readKey)) || []; } catch { return []; } });
+  const markRead = (ids) => setRead((old) => { const next = [...new Set([...old, ...ids])].slice(-500); try { localStorage.setItem(readKey, JSON.stringify(next)); } catch { /* storage unavailable */ } return next; });
+  const unread = newAlertNotifications ? active.filter((alert) => !read.includes(alert.id)) : [];
+  // Each alert opens the alerts of its base station, on the product it came from; without a station, the alerts page.
+  const alertTarget = (alert) => { const id = alert.stationId || station?.id; return id ? stationLink(id, alert.product ? { view: alert.product } : {}, alert.product === 'fence' ? 'fence' : 'alerts') : link('/alerts'); };
+  const openAlert = (alert) => { markRead([alert.id]); setMenu(''); navigate(alertTarget(alert)); };
   const current = currentScenario();
 
   const vision = Boolean(station?.products?.includes('vision')), fence = Boolean(station?.products?.includes('fence'));
@@ -71,16 +82,17 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
       ['cameras', 'Cameras', 'camera', vision ? at('cameras') : '/cameras'],
       fence && ['fence', 'Electric fence', 'fence', at('fence')],
       jumps.includes('nodes') && ['nodes', 'Nodes', 'nodes'],
-      jumps.includes('map') && ['map', 'Map', 'map'],
+      ['map-page', 'Map', 'map', link('/map')],
       jumps.includes('system') && ['system', 'System Health', 'pulse'],
       ['repairs', 'Repairs', 'wrench', link('/repairs')],
     ]],
     ['Workspace', [
       ['analytics', 'Analytics', 'chart', '/analytics'],
       admin && ['reports', 'Reports', 'report', '/reports'],
+      can(user, 'accounts') && ['users', 'Users', 'users', '/users'],
       admin && ['settings', 'Settings', 'settings', '/settings'],
     ]],
-  ] : [];
+  ] : can(user, 'accounts') ? [['Administration', [['users', 'Users', 'users', '/users']]]] : [];
   const entry = ([key, label, icon, to]) => (to
     ? <Link key={key} to={to} className={`bs-nav-item ${page === key ? 'is-active' : ''}`} aria-current={page === key ? 'page' : undefined}><Icon name={icon} size={22}/>{label}</Link>
     : <button type="button" key={key} className="bs-nav-item" onClick={() => jump(key)}><Icon name={icon} size={22}/>{label}</button>);
@@ -110,8 +122,12 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
         <div className="bs-top-actions">
           {usingMockData && operational && <div className="bs-anchor" data-menu><button type="button" className="bs-mock" onClick={() => toggle('mock')} aria-expanded={menu === 'mock'} title="The dashboard shows sample data, not real equipment">Mock data <Icon name="down" size={12}/></button>
             {menu === 'mock' && <div className="bs-pop"><div className="bs-pop-title">Preview a situation</div>{SCENARIOS.map(([key, label]) => <button type="button" key={key} aria-pressed={current === key} onClick={() => pickScenario(key)}>{label}{current === key && <Icon name="right" size={14}/>}</button>)}</div>}</div>}
-          {operational && (alerts ? <div className="bs-anchor" data-menu><button type="button" className="bs-icon-button" onClick={() => toggle('alerts')} aria-label={`Alerts, ${alerts.data ? `${active.length} active` : 'not available'}`} aria-expanded={menu === 'alerts'}><Icon name="bell"/>{active.length > 0 && <i className="bs-count">{active.length}</i>}</button>
-            {menu === 'alerts' && <div className="bs-pop bs-alert-pop"><div className="bs-pop-title">Active alerts</div>{alerts.data === null ? (alerts.loading ? <p>Loading alerts…</p> : <ErrorState error={alerts.error} title="Alerts not available" onRetry={alerts.retry}/>) : active.length ? active.map((alert) => <div className={`bs-alert is-${alert.severity}`} key={alert.id}><b>{alert.title}</b><small>{[alert.detail, ago(alert.createdAt)].filter(Boolean).join(' · ')}</small></div>) : <p>No active alerts.</p>}</div>}</div>
+          {operational && (alerts ? <div className="bs-anchor" data-menu><button type="button" className="bs-icon-button" onClick={() => toggle('alerts')} aria-label={`Alerts, ${alerts.data ? `${unread.length} unread of ${active.length}` : 'not available'}`} aria-expanded={menu === 'alerts'}><Icon name="bell"/>{unread.length > 0 && <i className="bs-count">{unread.length}</i>}</button>
+            {menu === 'alerts' && <div className="bs-pop bs-alert-pop"><div className="bs-pop-title bs-alert-pop-head"><span>{criticalAlertsOnly ? 'Critical alerts' : 'Alerts'}{unread.length > 0 && ` · ${unread.length} unread`}</span>{unread.length > 0 && <button type="button" className="bs-link" onClick={() => markRead(unread.map((alert) => alert.id))}>Mark all as read</button>}</div>
+              {alerts.data === null ? (alerts.loading ? <p>Loading alerts…</p> : <ErrorState error={alerts.error} title="Alerts not available" onRetry={alerts.retry}/>) : active.length ? active.map((alert) => { const seen = !newAlertNotifications || read.includes(alert.id); return <div className={`bs-alert is-${alert.severity} ${seen ? 'is-read' : ''}`} key={alert.id}>
+                <button type="button" className="bs-alert-open" onClick={() => openAlert(alert)}><b>{!seen && <i className="bs-unread" aria-label="Unread"/>}{alert.title}</b><small>{[alert.detail, alert.forestName, ago(alert.createdAt)].filter(Boolean).join(' · ')}</small></button>
+                {!seen && <button type="button" className="bs-alert-read" onClick={() => markRead([alert.id])} aria-label={`Mark ${alert.title} as read`} title="Mark as read"><Icon name="check" size={16}/></button>}</div>; }) : <p>{criticalAlertsOnly ? 'No critical alerts.' : 'No active alerts.'}</p>}
+              <Link className="bs-alert-all" to={station ? stationLink(station.id, {}, 'alerts') : link('/alerts')} onClick={() => setMenu('')}>See all alerts</Link></div>}</div>
             : <Link className="bs-icon-button" to="/alerts" aria-label="Alerts"><Icon name="bell"/></Link>)}
           <button type="button" className="bs-icon-button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'Use the light theme' : 'Use the dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'}><Icon name="contrast" size={20}/></button>
           <div className="bs-anchor" data-menu><button type="button" className="bs-avatar" onClick={() => toggle('user')} aria-label="Account" aria-expanded={menu === 'user'}>{(user.username || '?').charAt(0).toUpperCase()}</button>

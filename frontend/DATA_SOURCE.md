@@ -21,6 +21,7 @@ The screens do not change when you switch.
    | Data | Request |
    |---|---|
    | Company totals (Executive Admin) | `GET /overview` |
+   | Forests the signed-in person may see | `GET /forests` |
    | Alerts in all forests | `GET /alerts` |
    | Events in all forests | `GET /events` |
    | Repairs | `GET /repairs` |

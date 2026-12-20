@@ -100,7 +100,7 @@ export function AuthProvider({ children }) {
     return check;
   }, [checkSession, watched]);
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (reason) => {
     // The marker is written before the request, so a reload or another tab can never restore this session meanwhile,
     // and the epoch bump discards any /me response still in flight.
     epochRef.current += 1;
@@ -115,7 +115,7 @@ export function AuthProvider({ children }) {
     // protected entry reached with Back is redirected before it renders (user is null).
     epochRef.current += 1;
     setUser(null);
-    navigate('/login', { replace: true, state: { signedOut: true } });
+    navigate('/login', { replace: true, state: { signedOut: true, ...(typeof reason === 'string' && { reason }) } });
     return confirmed;
   }, [navigate, serverLogout]);
 

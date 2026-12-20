@@ -2,7 +2,7 @@
 // mappers.js. Never put a provider API key in this project: everything in the frontend is public. If a key is needed,
 // call our own backend and let it add the key.
 import { StationDataError, kindForStatus } from './errors.js';
-import { toAlerts, toCameras, toDetections, toEvents, toFence, toNodes, toOverview, toRepairs, toStation, toStations, toStream } from './mappers.js';
+import { toAlerts, toCameras, toDetections, toEvents, toFence, toNodes, toForests, toOverview, toRepairs, toStation, toStations, toStream } from './mappers.js';
 
 const BASE = (import.meta.env.VITE_STATION_API_URL || '').replace(/\/+$/, '');
 // The login cookie is sent only when the station data comes through our own backend, never to another company's server.
@@ -48,6 +48,8 @@ export const apiSource = {
   getEvents: (options) => read('/events', toEvents, options),
   // Repairs in the forests this account may see
   getRepairs: (options) => read('/repairs', toRepairs, options),
+  // Forests this account may see, for choosing assignments
+  getForests: (options) => read('/forests', toForests, options),
   // Base stations
   listStations: (options) => read('/stations', toStations, options),
   getStation: (id, options) => read(station(id), toStation, options),

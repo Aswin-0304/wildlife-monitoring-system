@@ -1,3 +1,4 @@
+import { formatTime } from '../../settings/workspace.js';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { describeError } from '../../services/stations/errors.js';
@@ -15,7 +16,7 @@ export function ago(iso) {
   if (minutes < 1440) return `${Math.floor(minutes / 60)} h ago`;
   return `${Math.floor(minutes / 1440)} d ago`;
 }
-export const clock = (iso) => toDate(iso)?.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) ?? null;
+export const clock = (iso) => (toDate(iso) ? formatTime(toDate(iso)) : null);
 /** The current time, updated every `ms`, for things that change by themselves such as a highlight that ends. */
 export function useNow(ms = 10000) {
   const [now, setNow] = useState(Date.now);
