@@ -6,7 +6,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { can, roleLabel } from '../../auth/roles.js';
 import { useResource } from '../../hooks/useResource.js';
-import { setViewer, stationSource, usingMockData } from '../../services/stations/index.js';
+import { POLL_MS, setViewer, stationSource, usingMockData } from '../../services/stations/index.js';
 import { SCENARIOS, currentScenario } from '../../services/stations/mockSource.js';
 import Icon from './Icon.jsx';
 import { ErrorState, ago, productsLabel, useScope } from './parts.jsx';
@@ -18,7 +18,7 @@ const savedTheme = () => { try { return localStorage.getItem(THEME_KEY) === 'lig
 /**
  * Sidebar, top bar and frame of every page after sign-in.
  * page       the menu entry that is open: 'overview', 'forests', 'live', 'detections', 'alerts', 'stations', 'cameras',
- *            'fence', 'repairs', 'analytics', 'reports' or 'settings'.
+ *            'fence', 'repairs', 'analytics' or 'settings'.
  * station    the base station on screen ({ id, products }); the menu then opens that station's pages.
  * stationHome  that station is this person's "/" (everyone but the Executive Admin).
  * jumps      parts of this page the menu can scroll to: 'nodes', 'map', 'system'.
@@ -26,7 +26,7 @@ const savedTheme = () => { try { return localStorage.getItem(THEME_KEY) === 'lig
  * searchItems  what the search box finds; without them it finds base stations.
  * alerts     the resource behind the bell, on pages that have station alerts.
  */
-export default function ConsoleShell({ user, onLogout, page = '', station = null, stationHome = false, jumps = [], crumbs = [], alerts, searchItems, footer, children }) {
+export default function ConsoleShell({ user, onLogout, page = '', station = null, stationHome = false, jumps = [], crumbs = [], alerts: givenAlerts, searchItems, footer, children }) {
   const navigate = useNavigate(), location = useLocation(), { scenario, link, stationLink } = useScope();
   const operational = can(user, 'forest-data'), admin = can(user, 'administration'), company = can(user, 'company');
   setViewer(user);
@@ -45,6 +45,10 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
 
   // Pages without their own search items let the search find base stations, loaded the first time someone searches.
   const ownSearch = !searchItems && operational;
+  // The bell works on every page: a page that already loads alerts passes them in, any other page loads them here.
+  const ownAlerts = useResource(givenAlerts === undefined && operational ? `bell-alerts:${station?.id || 'all'}:${scenario}` : null,
+    (options) => (station ? stationSource.getAlerts(station.id, options) : stationSource.getAllAlerts(options)), POLL_MS);
+  const alerts = givenAlerts === undefined ? (operational ? ownAlerts : null) : givenAlerts;
   const stations = useResource(ownSearch && searched ? `search-stations:${scenario}` : null, (options) => stationSource.listStations(options));
   const findable = searchItems || (stations.data || []).map((row) => ({ key: row.id, title: row.name || row.id, detail: [row.id, row.forestName].filter(Boolean).join(' · '), to: stationLink(row.id) }));
 
@@ -73,7 +77,7 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
     [station ? productsLabel(station.products) || 'Base station' : company ? 'All forests' : 'Monitoring', [
       ['overview', 'Dashboard', 'grid', station && !stationHome ? at() : link('/')],
       company && !station && ['forests', 'Forests', 'forest', link('/forests')],
-      ['live', 'Live monitoring', 'live', vision ? at('live') : '/live'],
+      ['live', 'Live monitoring', 'live', vision ? at('live') : link('/live')],
       ['detections', 'Detections', 'scan', vision ? at('detections') : '/detections'],
       ['alerts', 'Alerts', 'alert', station ? at('alerts') : '/alerts'],
     ]],
@@ -87,8 +91,7 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
       ['repairs', 'Repairs', 'wrench', link('/repairs')],
     ]],
     ['Workspace', [
-      ['analytics', 'Analytics', 'chart', '/analytics'],
-      admin && ['reports', 'Reports', 'report', '/reports'],
+      ['analytics', can(user, 'reports') ? 'Analytics & reports' : 'Analytics', 'chart', '/analytics'],
       can(user, 'accounts') && ['users', 'Users', 'users', '/users'],
       admin && ['settings', 'Settings', 'settings', '/settings'],
     ]],
@@ -98,7 +101,7 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
     : <button type="button" key={key} className="bs-nav-item" onClick={() => jump(key)}><Icon name={icon} size={22}/>{label}</button>);
 
   return <div className="bs-app" data-theme={theme}>
-    <aside className={`bs-side ${navOpen ? 'is-open' : ''}`} aria-label="Main menu">
+    <aside className={`bs-side no-print ${navOpen ? 'is-open' : ''}`} aria-label="Main menu">
       <Link to={link('/')} className="bs-brand" aria-label="ZOVIVE, back to the dashboard"><span className="bs-mark" aria-hidden="true">Z</span><span><b>ZOVIVE</b><small>Wildlife Intelligence</small></span></Link>
       <nav className="bs-nav" aria-label="Main">{groups.map(([label, items]) => <Fragment key={label}><span className="bs-nav-label">{label}</span>{items.filter(Boolean).map(entry)}</Fragment>)}</nav>
       <img className="bs-elephants" src="/images/dashboard/elephants.webp" alt="" width="201" height="83" draggable="false"/>
@@ -106,7 +109,7 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
     {navOpen && <button type="button" className="bs-scrim" aria-label="Close menu" onClick={() => setNavOpen(false)}/>}
 
     <div className="bs-body">
-      <header className="bs-top">
+      <header className="bs-top no-print">
         <button type="button" className="bs-icon-button bs-menu-button" onClick={() => setNavOpen((open) => !open)} aria-label="Menu" aria-expanded={navOpen}><Icon name="menu"/></button>
         <nav className="bs-crumbs" aria-label="Breadcrumb">{crumbs.filter(Boolean).map(([label, to], index, list) => <Fragment key={index}>
           {index > 0 && <span className="bs-crumb-sep" aria-hidden="true">/</span>}
@@ -132,7 +135,7 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
           <button type="button" className="bs-icon-button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'Use the light theme' : 'Use the dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'}><Icon name="contrast" size={20}/></button>
           <div className="bs-anchor" data-menu><button type="button" className="bs-avatar" onClick={() => toggle('user')} aria-label="Account" aria-expanded={menu === 'user'}>{(user.username || '?').charAt(0).toUpperCase()}</button>
             {menu === 'user' && <div className="bs-pop"><div className="bs-account"><span className="bs-avatar" aria-hidden="true">{(user.username || '?').charAt(0).toUpperCase()}</span><span><b>{user.username}</b><small>{roleLabel(user.role)}{user.email ? ` · ${user.email}` : ''}</small></span></div><hr/>
-              {operational && <><Link to="/cameras">Camera records</Link><Link to="/analytics">Analytics</Link></>}{admin && <><Link to="/reports">Reports</Link><Link to="/settings">Settings</Link></>}{(operational || admin) && <hr/>}
+              {operational && <><Link to="/cameras">Camera records</Link><Link to="/analytics">{can(user, 'reports') ? 'Analytics & reports' : 'Analytics'}</Link></>}{admin && <Link to="/settings">Settings</Link>}{(operational || admin) && <hr/>}
               <button type="button" onClick={signOut} disabled={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}<Icon name="logout" size={17}/></button></div>}</div>
         </div>
       </header>

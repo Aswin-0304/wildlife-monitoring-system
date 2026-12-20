@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../api.js';
+import { can } from '../auth/roles.js';
 import { Stat } from '../components/station/parts.jsx';
 import { RecordPage, RecordState, useRecords } from '../components/station/records.jsx';
 
 const NO_FILTERS = { species: '', from: '', to: '' };
 
-/** Charts of the detection records. `report` is the admin's Reports page: the same figures, with a printable summary. */
-export default function Analytics({ user, onLogout, report = false }) {
+/** Analytics and reports on one page: charts of the detection records, which Executive and Forest Admins can also print as a report. */
+export default function Analytics({ user, onLogout }) {
+  const report = can(user, 'reports');
   const [filters, setFilters] = useState(NO_FILTERS);
   const records = useRecords(`analytics:${JSON.stringify(filters)}`, () => api.detections(filters));
   const rows = records.data || [], filter = (name) => (event) => setFilters({ ...filters, [name]: event.target.value });
@@ -30,14 +32,14 @@ export default function Analytics({ user, onLogout, report = false }) {
   const chart = (title, body) => <section className="bs-panel"><div className="bs-panel-head"><h2>{title}</h2></div>
     <RecordState records={records} what="Detections" empty={filtered ? ['Nothing in this selection', 'Change or clear the filters.'] : ['No detections yet', 'Charts appear once detections are recorded.']}>{() => <div className="bs-chart"><ResponsiveContainer width="100%" height={270}>{body}</ResponsiveContainer></div>}</RecordState></section>;
 
-  return <RecordPage user={user} onLogout={onLogout} page={report ? 'reports' : 'analytics'} title={report ? 'Reports' : 'Analytics'}
-    sub={report ? 'A summary of detection records for the period you choose.' : 'How often animals are detected, by species and by day.'}
-    side={report && records.data && <button type="button" className="bs-button" onClick={() => window.print()}>Print report</button>}>
+  return <RecordPage user={user} onLogout={onLogout} page="analytics" title={report ? 'Analytics & reports' : 'Analytics'}
+    sub={report ? 'How often animals are detected, by species and by day. Choose a period and print it as a report.' : 'How often animals are detected, by species and by day.'}
+    side={report && records.data && <button type="button" className="bs-button no-print" onClick={() => window.print()}>Print report</button>}>
     <section className="bs-panel"><div className="bs-panel-head"><h2>Selection</h2></div><div className="bs-filters is-three">
       <label>Species<input type="search" value={filters.species} onChange={filter('species')} placeholder="All species"/></label>
       <label>From<input type="date" value={filters.from} onChange={filter('from')}/></label>
       <label>To<input type="date" value={filters.to} onChange={filter('to')}/></label>
-      <button type="button" className="bs-button" onClick={() => setFilters(NO_FILTERS)} disabled={!filtered}>Clear</button>
+      <button type="button" className="bs-button no-print" onClick={() => setFilters(NO_FILTERS)} disabled={!filtered}>Clear</button>
     </div></section>
     <div className="bs-stats">
       <Stat art="detections-today" resource={figures} label="Detections" value={(data) => data.count} note={() => (filtered ? 'In this selection' : 'All records')}/>

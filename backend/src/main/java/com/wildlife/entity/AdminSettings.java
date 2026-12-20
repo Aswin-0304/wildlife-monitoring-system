@@ -23,6 +23,7 @@ public class AdminSettings {
     private Long id = SINGLETON_ID;
 
     // General (FR-SET-003)
+    // Not offered for now; the column stays so existing databases keep working.
     @Column(name = "organisation_name", nullable = false, length = 120) private String organisationName = "ZOVIVE";
     @Column(nullable = false, length = 64) private String timezone = "Asia/Kolkata";
     @Column(nullable = false, length = 16) private String language = "en-IN";

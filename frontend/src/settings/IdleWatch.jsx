@@ -10,9 +10,8 @@ const EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'mousemove'];
  * Input in any tab of the same browser counts as activity.
  */
 export default function IdleWatch({ user, onIdle }) {
-  const { sessionTimeoutMinutes, organisationName } = useWorkspace();
+  const { sessionTimeoutMinutes } = useWorkspace();
   useEffect(() => { if (user) loadWorkspace(); }, [user?.username]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { document.title = organisationName && organisationName !== 'ZOVIVE' ? `${organisationName} · ZOVIVE` : 'ZOVIVE'; }, [organisationName]);
   useEffect(() => {
     if (!user) return undefined;
     let last = Date.now(), written = 0, pinged = Date.now();

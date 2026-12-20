@@ -7,9 +7,9 @@ const CAN = {
   // Looks after Executive Admin accounts and sees no forest data, so it never overlaps with the Executive Admin.
   SUPER_ADMIN: ['accounts', 'account-history'],
   // Every forest, every station, every setting, and the accounts below it.
-  EXECUTIVE_ADMIN: ['company', 'forest-data', 'administration', 'accounts', 'account-history'],
+  EXECUTIVE_ADMIN: ['company', 'forest-data', 'administration', 'reports', 'accounts', 'account-history'],
   // Assigned forests only, and the Rangers in them.
-  FOREST_ADMIN: ['forest-data', 'accounts'],
+  FOREST_ADMIN: ['forest-data', 'reports', 'accounts'],
   RANGER: ['forest-data'],
 };
 

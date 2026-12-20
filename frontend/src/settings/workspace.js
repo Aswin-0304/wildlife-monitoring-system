@@ -2,10 +2,10 @@ import { useSyncExternalStore } from 'react';
 import { settingsApi } from '../api.js';
 
 /**
- * The Global Admin Settings every screen uses (SRS FR-SET-003, 004, 007): organisation name, time zone, language,
+ * The Global Admin Settings every screen uses (SRS FR-SET-003, 004, 007): time zone, language,
  * date and time formats, in-app alert preferences and the idle timeout. Loaded after sign-in; defaults until then.
  */
-export const DEFAULTS = Object.freeze({ organisationName: 'ZOVIVE', timezone: 'Asia/Kolkata', language: 'en-IN', dateFormat: 'DD/MM/YYYY', timeFormat: '24h', newAlertNotifications: true, criticalAlertsOnly: false, sessionTimeoutMinutes: 30 });
+export const DEFAULTS = Object.freeze({ timezone: 'Asia/Kolkata', language: 'en-IN', dateFormat: 'DD/MM/YYYY', timeFormat: '24h', newAlertNotifications: true, criticalAlertsOnly: false, sessionTimeoutMinutes: 30 });
 let current = DEFAULTS;
 const listeners = new Set();
 

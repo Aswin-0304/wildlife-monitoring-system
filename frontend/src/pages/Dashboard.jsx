@@ -1,11 +1,12 @@
 import { formatDateTime } from '../settings/workspace.js';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useWorkspaceReady } from '../auth/entry.jsx';
 import { can } from '../auth/roles.js';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
 import Icon from '../components/station/Icon.jsx';
 import LiveMap from '../components/station/LiveMap.jsx';
+import { CameraTile, recentByCamera, useStreams } from '../components/station/live.jsx';
 import { AlertRows, EmptyState, ErrorState, Flag, LoadingRows, PageHead, Resource, Signal, Stat, StationStatus, Status, ago, clock, newestAlerts, productsLabel, uptime, useNow, useScope } from '../components/station/parts.jsx';
 import { useResource } from '../hooks/useResource.js';
 import { POLL_MS, setViewer, stationSource, usingMockData } from '../services/stations/index.js';
@@ -13,8 +14,6 @@ import { describeError } from '../services/stations/errors.js';
 import CompanyDashboard from './CompanyDashboard.jsx';
 
 const CAMERAS_SHOWN = 4, ROWS_SHOWN = 4;
-const STREAM_MS = 5 * 60000;      // FR-VID-007: a stream nobody attends to stops after 5 minutes
-const HIGHLIGHT_MS = 5 * 60000;   // FR-DET-010: a camera stays highlighted for 5 minutes after a detection
 const OPTIMAL_KV = 7;             // FR-FEN-003: optimal above, not at, 7.0 kV
 
 // Pages of one station: /stations/:id/cameras and so on. The last value is the product the station must have.
@@ -79,11 +78,7 @@ function StationDashboard({ id, section, scope, home, user, onLogout }) {
 
   const showVision = hasVision && view !== 'fence', showFence = hasFence && view !== 'vision';
   const shownAlerts = { ...alerts, data: alerts.data?.filter((alert) => !alert.product || (alert.product === 'vision' ? showVision : showFence)) ?? null };
-  const latest = {};        // the newest detection of each camera, if it is recent enough to highlight
-  for (const item of detections.data?.items || []) {
-    const at = Date.parse(item.detectedAt);
-    if (item.cameraId && now - at < HIGHLIGHT_MS && !(Date.parse(latest[item.cameraId]?.detectedAt) >= at)) latest[item.cameraId] = item;
-  }
+  const latest = recentByCamera(detections.data?.items, now);
   const searchItems = [
     ...(showVision ? cameras.data || [] : []).map((camera) => ({ key: `c${camera.id}`, title: camera.id, detail: `Camera · ${camera.name || 'No name'}`, to: open('cameras') })),
     ...(showVision ? detections.data?.items || [] : []).map((item) => ({ key: `d${item.id}`, title: item.species, detail: `Detection · ${item.cameraId || 'Unknown camera'}`, to: open('detections') })),
@@ -177,35 +172,6 @@ function AlertPopup({ rows, review }) {
     <button type="button" className="bs-icon-button" aria-label="Close" onClick={() => setClosed([...closed, alert.id])}><Icon name="close"/></button></div>;
 }
 
-/**
- * Streams this person has started, by camera id: { busy } | { url, until } | { error } | { ended }.
- * Nothing streams before Go live, and each stream stops by itself at `until`.
- */
-function useStreams(stationId, offline) {
-  const [state, setState] = useState({}), controller = useRef(null), open = useRef(new Set());
-  const set = (cameraId, value) => setState((old) => ({ ...old, [cameraId]: value }));
-  const release = (cameraId) => { if (open.current.delete(cameraId)) stationSource.stopStream(stationId, cameraId).catch(() => { /* the server also stops unattended streams */ }); };
-  useEffect(() => {
-    controller.current = new AbortController();
-    return () => { controller.current.abort(); [...open.current].forEach(release); };
-  }, []);
-  const start = async (cameraId) => {
-    const { signal } = controller.current;
-    set(cameraId, { busy: true });
-    try {
-      const { streamUrl } = await stationSource.startStream(stationId, cameraId, { signal });
-      if (signal.aborted) return;
-      open.current.add(cameraId);
-      set(cameraId, { url: streamUrl, until: Date.now() + STREAM_MS });
-    } catch (error) { if (!signal.aborted) set(cameraId, { error }); }
-  };
-  const stop = (cameraId, ended = false) => { release(cameraId); set(cameraId, ended ? { ended } : undefined); };
-  const keep = (cameraId) => setState((old) => (old[cameraId]?.url ? { ...old, [cameraId]: { ...old[cameraId], until: Date.now() + STREAM_MS } } : old));
-  const live = Object.keys(state).filter((cameraId) => state[cameraId]?.url);
-  useEffect(() => { if (offline) live.forEach((cameraId) => stop(cameraId)); }, [offline]);
-  return { state, start, stop, keep, count: live.length, fail: (cameraId) => { release(cameraId); set(cameraId, { error: new Error('Playback failed') }); } };
-}
-
 function Cameras({ resource, streams, offline, latest, full = false }) {
   const [all, setAll] = useState(false);
   const rows = resource.data || [], shown = all || full ? rows : rows.slice(0, CAMERAS_SHOWN);
@@ -214,31 +180,9 @@ function Cameras({ resource, streams, offline, latest, full = false }) {
   return <section className="bs-panel" id="cameras"><div className="bs-panel-head"><h2>Cameras</h2>
     {rows.length > 0 && <div className="bs-head-actions">{!full && rows.length > CAMERAS_SHOWN && <button type="button" className="bs-button" onClick={() => setAll(!all)}>{all ? 'Show less' : `+${rows.length - CAMERAS_SHOWN} more`}</button>}
       {live.length > 1 && <button type="button" className="bs-button" onClick={() => live.forEach((camera) => streams.stop(camera.id))}><Icon name="stop" size={18}/>Stop all</button>}
-      <button type="button" className="bs-button is-primary" disabled={!canStart.length} title="Start every online camera shown below" onClick={() => canStart.forEach((camera) => streams.start(camera.id))}><Icon name="play" size={18}/>Go live all</button></div>}</div>
+      <button type="button" className="bs-button is-primary" disabled={!canStart.length} title="Start every online camera shown below" onClick={() => canStart.forEach((camera) => streams.start(camera))}><Icon name="play" size={18}/>Go live all</button></div>}</div>
     <Resource resource={resource} what="Cameras" rows={4} empty={{ title: 'No cameras yet', hint: 'Cameras connected to this base station will appear here.' }}>{() => <div className={`bs-cameras ${full ? 'is-full' : ''}`}>{shown.map((camera) => <CameraTile key={camera.id} camera={camera} stream={streams.state[camera.id]} streams={streams} offline={offline} detection={latest[camera.id]}/>)}</div>}</Resource>
   </section>;
-}
-
-function Countdown({ until, onEnd }) {
-  const now = useNow(1000), left = Math.max(0, Math.ceil((until - now) / 1000));
-  useEffect(() => { if (!left) onEnd(); }, [left]);
-  return <b className={left <= 60 ? 'is-ending' : ''} title="Live video stops when this reaches zero">Stops in {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</b>;
-}
-
-function CameraTile({ camera, stream = {}, streams, offline, detection }) {
-  const [badImage, setBadImage] = useState(null);
-  const online = camera.status === 'online' && !offline, live = online && Boolean(stream.url);
-  const image = camera.snapshotUrl && camera.snapshotUrl !== badImage ? camera.snapshotUrl : null;
-  const note = stream.error ? 'Live video could not start' : stream.ended ? 'Stopped after 5 minutes without activity' : '';
-  let body;
-  if (!online) body = <div className="bs-tile-state"><Icon name="camera" size={30}/><b className={camera.status === 'unknown' && !offline ? '' : 'is-bad'}>{camera.status === 'unknown' && !offline ? 'Status not available' : 'Camera offline'}</b><span>{ago(camera.lastSeenAt) ? `Last seen ${ago(camera.lastSeenAt)}` : 'Last seen time not available'}</span></div>;
-  else if (live) body = <><video src={stream.url} poster={image || undefined} autoPlay muted loop playsInline onError={() => streams.fail(camera.id)} aria-label={`Live video from ${camera.id}`}/>
-    <div className="bs-tile-live"><button type="button" className="bs-button" onClick={() => streams.keep(camera.id)}>Keep watching</button><button type="button" className="bs-button" onClick={() => streams.stop(camera.id)}><Icon name="stop" size={16}/>Stop live</button></div></>;
-  else body = <>{image ? <img src={image} alt={`Latest picture from ${camera.id}`} onError={() => setBadImage(image)}/> : !note && <div className="bs-tile-state is-behind"><Icon name="camera" size={30}/><span>No picture available</span></div>}
-    <div className={`bs-tile-action ${image ? 'is-dim' : ''}`}>{note && <span role={stream.error ? 'alert' : 'status'}><b>{note}</b></span>}<button type="button" className="bs-button" disabled={stream.busy} aria-label={`Go live, ${camera.id}`} onClick={() => streams.start(camera.id)}><Icon name="play" size={18}/>{stream.busy ? 'Connecting…' : stream.error ? 'Try again' : 'Go live'}</button></div></>;
-  return <article className={`bs-tile ${detection ? 'is-detected' : ''}`}>{body}
-    <div className="bs-tags">{live ? <><b className="is-live">LIVE</b><Countdown until={stream.until} onEnd={() => streams.stop(camera.id, true)}/></> : online && image && <b>Snapshot{ago(camera.snapshotAt) ? ` · ${ago(camera.snapshotAt)}` : ''}</b>}{detection && <b className="is-detection">{detection.species} detected</b>}</div>
-    <footer><span>{camera.id} · {camera.name || 'Name not available'}</span><Signal level={online ? camera.signal : 0}/></footer></article>;
 }
 
 function Detections({ resource, full = false }) {

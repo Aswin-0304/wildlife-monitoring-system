@@ -6,7 +6,11 @@
 //              signal: 0-3, lastSyncAt, location, system: { network: 'connected'|'weak'|'disconnected'|null, uploadMbps,
 //              uptimeSeconds, storageUsedPercent, temperatureC } }
 // Camera     { id, name, status: 'online'|'offline'|'unknown', live (someone is already watching), snapshotUrl,
-//              snapshotAt, lastSeenAt, signal: 0-3, location }
+//              snapshotAt, snapshotBoxes: Box[], lastSeenAt, signal: 0-3, location }
+// Box        { species, confidence: 0-100, box: { x, y, w, h } }: an animal the AI model found in a picture. x, y, w, h are
+//              fractions of the picture's width and height (0 to 1), measured from its top left corner.
+// Stream     { streamUrl, tracks: [{ species, confidence, frames: [{ t (seconds into the video), x, y, w, h }] }] }
+//              tracks move the boxes with the video; an empty list means the video shows no boxes.
 // Alert      { id, product, title, detail, severity: 'critical'|'warning', active, createdAt, stationId, forestName }
 // Detections { todayCount, items: [{ id, species, confidence: 0-100, cameraId, detectedAt, imageUrl }] }
 // Node       { id, product, status: 'ok'|'weak-signal'|'not-responding'|'unknown', lastHeartbeatAt, signal, location,
@@ -71,6 +75,19 @@ export const toStation = (raw) => ({
   },
 });
 
+const fraction = (value) => { const found = number(value); return found !== null && found >= 0 && found <= 1 ? found : null; };
+/** A box in fractions of the picture, or null if any side is missing or outside the picture. */
+const toFrame = (raw) => {
+  const x = fraction(raw?.x), y = fraction(raw?.y), w = fraction(raw?.w), h = fraction(raw?.h);
+  return [x, y, w, h].includes(null) || w === 0 || h === 0 ? null : { x, y, w, h: Math.min(h, 1 - y), ...(raw.t !== undefined ? { t: number(raw.t) } : {}) };
+};
+const label = (raw) => ({ species: text(raw?.species) || 'Unknown species', confidence: number(raw?.confidence) });
+const toBox = (raw) => { const box = toFrame(raw?.box); return box ? { ...label(raw), box } : null; };
+const toTrack = (raw) => {
+  const frames = Array.isArray(raw?.frames) ? raw.frames.map(toFrame).filter((frame) => frame && frame.t !== null).sort((a, b) => a.t - b.t) : [];
+  return frames.length ? { ...label(raw), frames } : null;
+};
+
 export const toCamera = (raw) => ({
   id: id(raw),
   name: text(raw.name),
@@ -78,6 +95,7 @@ export const toCamera = (raw) => ({
   live: raw.live === true,
   snapshotUrl: url(raw.snapshotUrl),
   snapshotAt: text(raw.snapshotAt),
+  snapshotBoxes: Array.isArray(raw.snapshotBoxes) ? raw.snapshotBoxes.map(toBox).filter(Boolean) : [],
   lastSeenAt: text(raw.lastSeenAt),
   signal: number(raw.signal),
   location: point(raw.location),
@@ -167,5 +185,5 @@ export const toDetections = (raw) => ({ todayCount: number(raw?.todayCount), ite
 export const toStream = (raw) => {
   const streamUrl = url(raw?.streamUrl);
   if (!streamUrl) throw new StationDataError('invalid', 'No stream address was returned');
-  return { streamUrl };
+  return { streamUrl, tracks: Array.isArray(raw?.tracks) ? raw.tracks.map(toTrack).filter(Boolean) : [] };
 };

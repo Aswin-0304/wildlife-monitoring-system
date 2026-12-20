@@ -66,13 +66,24 @@ const around = (station, index, count, radius) => {
 };
 const two = (value) => String(value + 1).padStart(2, '0');
 const PICTURES = ['tiger', 'north-trail', 'river-side', null, 'river-side', 'north-trail', 'river-side', 'north-trail'];
+// Where the animals are in the sample pictures, as the AI model would report them.
+const PICTURE_BOXES = {
+  tiger: [{ species: 'Tiger', confidence: 93, box: { x: 0.39, y: 0.12, w: 0.57, h: 0.88 } }],
+  'river-side': [{ species: 'Tiger', confidence: 78, box: { x: 0.135, y: 0.59, w: 0.09, h: 0.055 } }],
+};
+// The tiger in the sample clip, every 2 seconds: [seconds, x, y, w, h]. The page moves the box smoothly in between.
+const CLIP_TIGER = [[0, 0.47, 0.34, 0.09, 0.15], [2, 0.47, 0.40, 0.07, 0.17], [4, 0.40, 0.48, 0.10, 0.21], [6, 0.41, 0.47, 0.18, 0.31],
+  [8, 0.41, 0.49, 0.22, 0.26], [10, 0.38, 0.46, 0.22, 0.21], [12, 0.16, 0.45, 0.28, 0.28], [14, 0.12, 0.46, 0.30, 0.29], [16, 0.27, 0.38, 0.33, 0.37],
+  [18, 0.30, 0.31, 0.35, 0.40], [20, 0.20, 0.36, 0.27, 0.37], [22, 0.29, 0.40, 0.24, 0.39], [24, 0.21, 0.30, 0.36, 0.45], [26, 0.21, 0.34, 0.46, 0.64],
+  [28, 0.07, 0.28, 0.59, 0.63], [30, 0.12, 0.22, 0.70, 0.61], [32, 0.30, 0.21, 0.50, 0.60], [34, 0.38, 0.09, 0.55, 0.60]];
+const CLIP_TRACKS = [{ species: 'Tiger', confidence: 91, frames: CLIP_TIGER.map(([t, x, y, w, h]) => ({ t, x, y, w, h })) }];
 const deadCamera = (station, index) => station.cameras > 4 && index === 3;
 
 const rawCameras = (station, scenario) => Array.from({ length: station.cameras }, (_, i) => {
   const down = isOffline(station, scenario) || deadCamera(station, i), picture = scenario === 'partial' ? null : PICTURES[i];
   return {
     id: `CAM-${two(i)}`, name: `Sample spot ${i + 1}`, status: down ? 'offline' : 'online', live: false, location: around(station, i, station.cameras, 0.011),
-    signal: down ? 0 : scenario === 'partial' ? null : [3, 2, 3, 0, 1, 3, 2, 3][i], snapshotUrl: down || !picture ? null : `${IMG}/${picture}.webp`, snapshotAt: down || !picture ? null : ago(i + 1), lastSeenAt: down ? ago(isOffline(station, scenario) ? 42 : 25) : null,
+    signal: down ? 0 : scenario === 'partial' ? null : [3, 2, 3, 0, 1, 3, 2, 3][i], snapshotUrl: down || !picture ? null : `${IMG}/${picture}.webp`, snapshotAt: down || !picture ? null : ago(i + 1), snapshotBoxes: down || !picture ? [] : PICTURE_BOXES[picture] || [], lastSeenAt: down ? ago(isOffline(station, scenario) ? 42 : 25) : null,
   };
 });
 const rawVisionNodes = (station, scenario) => rawCameras(station, scenario).map((camera, i) => {
@@ -195,7 +206,7 @@ export const mockSource = {
   // CAM-05 always fails, so the "stream could not start" state can be seen.
   startStream: (id, cameraId, { signal } = {}) => respond(signal, () => {
     if (cameraId === 'CAM-05') throw new StationDataError('timeout');
-    return toStream({ streamUrl: CLIP });
+    return toStream({ streamUrl: CLIP, tracks: CLIP_TRACKS });
   }),
   stopStream: () => Promise.resolve(null),
 };

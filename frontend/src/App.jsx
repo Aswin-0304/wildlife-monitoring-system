@@ -66,7 +66,7 @@ function AppRouter() {
       <Route path="/users" element={can(user, 'accounts') ? <Users {...props}/> : <Navigate to="/" replace/>}/>
       <Route path="/live" element={<LiveIndex {...props}/>}/><Route path="/detections" element={<Detections {...props}/>}/><Route path="/alerts" element={<Alerts {...props}/>}/>
       <Route path="/cameras" element={<Cameras {...props}/>}/><Route path="/analytics" element={<Analytics {...props}/>}/>
-      <Route path="/reports" element={admin ? <Analytics {...props} report/> : <Navigate to="/" replace/>}/><Route path="/settings" element={admin ? <Settings {...props}/> : <Navigate to="/" replace/>}/>
+      <Route path="/reports" element={<Navigate to="/analytics" replace/>}/><Route path="/settings" element={admin ? <Settings {...props}/> : <Navigate to="/" replace/>}/>
       <Route path="*" element={<Navigate to="/" replace/>}/>
     </Routes></Suspense>;
   }

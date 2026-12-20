@@ -57,10 +57,10 @@ public class SettingsService {
         return Full.from(current());
     }
 
-    /** What every signed-in screen needs: names and formats, alert preferences and the idle timeout. */
+    /** What every signed-in screen needs: time zone and formats, alert preferences and the idle timeout. */
     public Workspace workspace() {
         AdminSettings s = current();
-        return new Workspace(s.getOrganisationName(), s.getTimezone(), s.getLanguage(), s.getDateFormat(), s.getTimeFormat(),
+        return new Workspace(s.getTimezone(), s.getLanguage(), s.getDateFormat(), s.getTimeFormat(),
                 s.isNewAlertNotifications(), s.isCriticalAlertsOnly(), s.getSessionTimeoutMinutes());
     }
 
@@ -69,8 +69,6 @@ public class SettingsService {
     public Full update(String username, Full request) {
         UserAccount actor = executiveAdmin(username);
         Map<String, String> problems = new LinkedHashMap<>();
-        String name = request.organisationName() == null ? "" : request.organisationName().trim();
-        if (name.isEmpty() || name.length() > 120) problems.put("organisationName", "Enter a name of 1 to 120 characters.");
         try { if (request.timezone() == null) throw new DateTimeException("missing"); ZoneId.of(request.timezone()); }
         catch (DateTimeException failure) { problems.put("timezone", "Choose a time zone from the list."); }
         if (!LANGUAGES.contains(request.language())) problems.put("language", "Choose a language from the list.");
@@ -87,7 +85,6 @@ public class SettingsService {
 
         AdminSettings s = repository.findById(AdminSettings.SINGLETON_ID).orElseGet(AdminSettings::new);
         List<String> changed = new ArrayList<>();
-        change(changed, "Organisation name", s::getOrganisationName, s::setOrganisationName, name);
         change(changed, "Time zone", s::getTimezone, s::setTimezone, request.timezone());
         change(changed, "Language", s::getLanguage, s::setLanguage, request.language());
         change(changed, "Date format", s::getDateFormat, s::setDateFormat, request.dateFormat());
@@ -139,15 +136,15 @@ public class SettingsService {
         InvalidSettings(Map<String, String> problems) { super("Some settings are not valid."); this.problems = problems; }
     }
 
-    public record Workspace(String organisationName, String timezone, String language, String dateFormat, String timeFormat,
+    public record Workspace(String timezone, String language, String dateFormat, String timeFormat,
                             boolean newAlertNotifications, boolean criticalAlertsOnly, int sessionTimeoutMinutes) { }
 
-    public record Full(String organisationName, String timezone, String language, String dateFormat, String timeFormat,
+    public record Full(String timezone, String language, String dateFormat, String timeFormat,
                        Boolean newAlertNotifications, Boolean criticalAlertsOnly,
                        Integer eventRetentionDays, Integer alertRetentionDays, Integer repairRetentionDays, Integer auditRetentionDays, Boolean automaticArchiving,
                        Integer sessionTimeoutMinutes, Integer maxLoginAttempts, Integer lockoutMinutes, Instant updatedAt, String updatedBy) {
         static Full from(AdminSettings s) {
-            return new Full(s.getOrganisationName(), s.getTimezone(), s.getLanguage(), s.getDateFormat(), s.getTimeFormat(),
+            return new Full(s.getTimezone(), s.getLanguage(), s.getDateFormat(), s.getTimeFormat(),
                     s.isNewAlertNotifications(), s.isCriticalAlertsOnly(), s.getEventRetentionDays(), s.getAlertRetentionDays(),
                     s.getRepairRetentionDays(), s.getAuditRetentionDays(), s.isAutomaticArchiving(), s.getSessionTimeoutMinutes(),
                     s.getMaxLoginAttempts(), s.getLockoutMinutes(), s.getUpdatedAt(), s.getUpdatedBy());

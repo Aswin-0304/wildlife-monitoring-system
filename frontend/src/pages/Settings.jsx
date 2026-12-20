@@ -11,13 +11,12 @@ const LANGUAGES = [['en-IN', 'English (India)'], ['en-GB', 'English (United King
 const DATE_FORMATS = ['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'D MMM YYYY'];
 const RANGES = { eventRetentionDays: [30, 3650], alertRetentionDays: [30, 3650], repairRetentionDays: [90, 3650], auditRetentionDays: [365, 3650], sessionTimeoutMinutes: [5, 480], maxLoginAttempts: [3, 10], lockoutMinutes: [5, 1440] };
 const ZONES = (() => { try { return Intl.supportedValuesOf('timeZone'); } catch { return ['Asia/Kolkata', 'UTC']; } })();
-const FIELDS = ['organisationName', 'timezone', 'language', 'dateFormat', 'timeFormat', 'newAlertNotifications', 'criticalAlertsOnly', ...Object.keys(RANGES), 'automaticArchiving'];
+const FIELDS = ['timezone', 'language', 'dateFormat', 'timeFormat', 'newAlertNotifications', 'criticalAlertsOnly', ...Object.keys(RANGES), 'automaticArchiving'];
 const pick = (values) => Object.fromEntries(FIELDS.map((key) => [key, values[key]]));
 
 /** Check in the browser what the server will check, so most mistakes are shown before saving. */
 function check(form) {
   const problems = {};
-  if (!String(form.organisationName).trim()) problems.organisationName = 'Enter the organisation name.';
   Object.entries(RANGES).forEach(([key, [low, high]]) => { const value = Number(form[key]); if (form[key] === '' || !Number.isInteger(value) || value < low || value > high) problems[key] = `Enter a whole number from ${low} to ${high}.`; });
   return problems;
 }
@@ -58,7 +57,7 @@ export default function Settings({ user, onLogout }) {
     if (Object.keys(found).length) { setProblems(found); setMessage({ ok: false, text: 'Some settings are not valid. Nothing was saved.' }); return; }
     setBusy(true); setMessage(null);
     try {
-      const values = await settingsApi.save({ ...form, organisationName: form.organisationName.trim() });
+      const values = await settingsApi.save(form);
       setSaved(values); setForm(pick(values)); setProblems({});
       setWorkspace(values);
       setMessage({ ok: true, text: 'Settings saved. They apply across the web application now.' });
@@ -82,7 +81,6 @@ export default function Settings({ user, onLogout }) {
         {message && <div className={`bs-feedback is-banner ${message.ok ? '' : 'is-error'}`} role={message.ok ? 'status' : 'alert'}>{message.text}<button type="button" aria-label="Close message" onClick={() => setMessage(null)}><Icon name="close" size={16}/></button></div>}
         <fieldset disabled={busy} className="bs-settings-grid">
           <section className="bs-panel"><div className="bs-panel-head"><h2>General</h2></div><div className="bs-settings-body">
-            {field('organisationName', 'Organisation name', <input value={form.organisationName} onChange={set('organisationName')} maxLength="120" aria-invalid={Boolean(problems.organisationName)}/>, 'Shown in the browser tab.')}
             {field('timezone', 'Time zone', <select value={form.timezone} onChange={set('timezone')}>{(ZONES.includes(form.timezone) ? ZONES : [form.timezone, ...ZONES]).map((zone) => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}</select>, 'Every date and time is shown in this zone.')}
             {field('language', 'Language', <select value={form.language} onChange={set('language')}>{LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select>, 'Used for month names and numbers. Screen text is in English for now.')}
             <div className="bs-settings-pair">

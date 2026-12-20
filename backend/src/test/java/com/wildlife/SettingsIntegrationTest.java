@@ -70,25 +70,24 @@ class SettingsIntegrationTest {
         for (String other : new String[]{"super-admin", "forest-admin", "ranger"}) {
             call(other, get("/api/settings")).andExpect(status().isForbidden());
             call(other, put("/api/settings"), defaults().toString()).andExpect(status().isForbidden());
-            call(other, get("/api/settings/workspace")).andExpect(status().isOk()).andExpect(jsonPath("$.organisationName").value("ZOVIVE"))
+            call(other, get("/api/settings/workspace")).andExpect(status().isOk()).andExpect(jsonPath("$.organisationName").doesNotExist())
                     .andExpect(jsonPath("$.maxLoginAttempts").doesNotExist());
         }
     }
 
     @Test
     void savingValidatesEverythingAndRecordsTheChange() throws Exception {
-        ObjectNode bad = defaults().put("organisationName", "Forest Dept").put("timezone", "Mars/Base").put("auditRetentionDays", 30).put("maxLoginAttempts", 99);
+        ObjectNode bad = defaults().put("timezone", "Mars/Base").put("auditRetentionDays", 30).put("maxLoginAttempts", 99);
         call("executive-admin", put("/api/settings"), bad.toString()).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.problems", allOf(hasKey("timezone"), hasKey("auditRetentionDays"), hasKey("maxLoginAttempts"))))
-                .andExpect(jsonPath("$.problems", not(hasKey("organisationName"))));
-        assertEquals("ZOVIVE", settings.current().getOrganisationName(), "nothing is saved when any value is wrong");
+                .andExpect(jsonPath("$.problems", allOf(hasKey("timezone"), hasKey("auditRetentionDays"), hasKey("maxLoginAttempts"))));
+        assertEquals("Asia/Kolkata", settings.current().getTimezone(), "nothing is saved when any value is wrong");
 
-        ObjectNode good = defaults().put("organisationName", "Forest Dept").put("timeFormat", "12h").put("criticalAlertsOnly", true);
+        ObjectNode good = defaults().put("timeFormat", "12h").put("criticalAlertsOnly", true);
         call("executive-admin", put("/api/settings"), good.toString()).andExpect(status().isOk())
-                .andExpect(jsonPath("$.organisationName").value("Forest Dept")).andExpect(jsonPath("$.updatedBy").value("executive-admin"));
+                .andExpect(jsonPath("$.timeFormat").value("12h")).andExpect(jsonPath("$.updatedBy").value("executive-admin"));
         call("ranger", get("/api/settings/workspace")).andExpect(jsonPath("$.timeFormat").value("12h")).andExpect(jsonPath("$.criticalAlertsOnly").value(true));
         var entry = audit.findTop200ByOrderByAtDesc().stream().filter(row -> row.getAction().equals("SETTINGS_UPDATED")).findFirst().orElseThrow();
-        assertTrue(entry.getDetails().contains("Organisation name: ZOVIVE → Forest Dept"), entry.getDetails());
+        assertTrue(entry.getDetails().contains("Time format: 24h → 12h"), entry.getDetails());
         assertNull(entry.getMakerComment());
     }
 
@@ -120,7 +119,7 @@ class SettingsIntegrationTest {
 
     private ObjectNode defaults() throws Exception {
         return (ObjectNode) mapper.readTree(mapper.writeValueAsString(Map.ofEntries(
-                Map.entry("organisationName", "ZOVIVE"), Map.entry("timezone", "Asia/Kolkata"), Map.entry("language", "en-IN"),
+                Map.entry("timezone", "Asia/Kolkata"), Map.entry("language", "en-IN"),
                 Map.entry("dateFormat", "DD/MM/YYYY"), Map.entry("timeFormat", "24h"), Map.entry("newAlertNotifications", true),
                 Map.entry("criticalAlertsOnly", false), Map.entry("eventRetentionDays", 365), Map.entry("alertRetentionDays", 365),
                 Map.entry("repairRetentionDays", 730), Map.entry("auditRetentionDays", 1095), Map.entry("automaticArchiving", true),

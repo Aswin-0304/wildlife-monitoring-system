@@ -60,6 +60,7 @@ To go back, set `VITE_STATION_DATA_SOURCE=mock` and restart.
 - **Map positions:** each station, camera and node needs `location: { lat, lng }`. Anything without one is counted under the map instead of drawn.
 - **Map background:** the street map comes from OpenStreetMap and the satellite view from Esri. Agree on a licensed map service before launch. `VITE_MAP_TILES_URL` and `VITE_MAP_TILES_CREDIT` replace the street map.
 - **Access:** the server must check each account's role and forests on every request. The screens only hide what a role may not use.
+- **Animal boxes:** a camera may send `snapshotBoxes` for its picture, and starting a stream may return `tracks` that move the boxes with the video. Each box is `{ x, y, w, h }`, given as fractions (0 to 1) of the picture's width and height, from the top-left corner, with the species and confidence. Without them, the pictures and video show no boxes. For a real live feed the boxes will likely arrive alongside the video rather than all at once. Agree this with the AI model team (OI-20).
 - **Unattended video:** the page stops a stream after 5 minutes. The server should do the same in case the browser closes.
 - **Products:** each station must list its products, `vision`, `fence` or both. This decides what is shown.
 
