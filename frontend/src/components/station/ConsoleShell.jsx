@@ -4,10 +4,10 @@ import '@fontsource-variable/work-sans';
 import '@fontsource/inter/800.css';
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { can, roleLabel } from '../../auth/roles.js';
+import { allowed, can, readsAudit, roleLabel } from '../../auth/roles.js';
 import { useResource } from '../../hooks/useResource.js';
 import { POLL_MS, setViewer, stationSource, usingMockData } from '../../services/stations/index.js';
-import { SCENARIOS, currentScenario } from '../../services/stations/mockSource.js';
+import { SCENARIOS, currentScenario, hasMockChanges, resetMockChanges } from '../../services/stations/mockSource.js';
 import Icon from './Icon.jsx';
 import { ErrorState, ago, productsLabel, useScope } from './parts.jsx';
 import './station.css';
@@ -80,6 +80,8 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
       ['live', 'Live monitoring', 'live', vision ? at('live') : link('/live')],
       ['detections', 'Detections', 'scan', vision ? at('detections') : '/detections'],
       ['alerts', 'Alerts', 'alert', station ? at('alerts') : '/alerts'],
+      ['history', 'Events & history', 'clock', link('/history')],
+      station && allowed(user, 'site-settings') && ['settings-site', 'Site settings', 'settings', at('settings')],
     ]],
     ['Infrastructure', [
       ['stations', 'Base stations', 'station', link('/stations')],
@@ -87,15 +89,17 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
       fence && ['fence', 'Electric fence', 'fence', at('fence')],
       jumps.includes('nodes') && ['nodes', 'Nodes', 'nodes'],
       ['map-page', 'Map', 'map', link('/map')],
+      allowed(user, 'devices') && ['devices', 'Devices', 'nodes', link('/devices')],
       jumps.includes('system') && ['system', 'System Health', 'pulse'],
       ['repairs', 'Repairs', 'wrench', link('/repairs')],
     ]],
     ['Workspace', [
       ['analytics', can(user, 'reports') ? 'Analytics & reports' : 'Analytics', 'chart', '/analytics'],
       can(user, 'accounts') && ['users', 'Users', 'users', '/users'],
+      readsAudit(user) && ['audit', 'Audit log', 'report', '/audit'],
       admin && ['settings', 'Settings', 'settings', '/settings'],
     ]],
-  ] : can(user, 'accounts') ? [['Administration', [['users', 'Users', 'users', '/users']]]] : [];
+  ] : can(user, 'accounts') ? [['Administration', [['users', 'Users', 'users', '/users'], readsAudit(user) && ['audit', 'Audit log', 'report', '/audit']]]] : [];
   const entry = ([key, label, icon, to]) => (to
     ? <Link key={key} to={to} className={`bs-nav-item ${page === key ? 'is-active' : ''}`} aria-current={page === key ? 'page' : undefined}><Icon name={icon} size={22}/>{label}</Link>
     : <button type="button" key={key} className="bs-nav-item" onClick={() => jump(key)}><Icon name={icon} size={22}/>{label}</button>);
@@ -124,7 +128,8 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
         </div>}
         <div className="bs-top-actions">
           {usingMockData && operational && <div className="bs-anchor" data-menu><button type="button" className="bs-mock" onClick={() => toggle('mock')} aria-expanded={menu === 'mock'} title="The dashboard shows sample data, not real equipment">Mock data <Icon name="down" size={12}/></button>
-            {menu === 'mock' && <div className="bs-pop"><div className="bs-pop-title">Preview a situation</div>{SCENARIOS.map(([key, label]) => <button type="button" key={key} aria-pressed={current === key} onClick={() => pickScenario(key)}>{label}{current === key && <Icon name="right" size={14}/>}</button>)}</div>}</div>}
+            {menu === 'mock' && <div className="bs-pop"><div className="bs-pop-title">Preview a situation</div>{SCENARIOS.map(([key, label]) => <button type="button" key={key} aria-pressed={current === key} onClick={() => pickScenario(key)}>{label}{current === key && <Icon name="right" size={14}/>}</button>)}
+              {hasMockChanges() && <><div className="bs-pop-title">Changes you made</div><button type="button" onClick={() => { if (window.confirm('Undo every change made to the sample data in this browser?')) { resetMockChanges(); window.location.reload(); } }}>Reset sample changes</button></>}</div>}</div>}
           {operational && (alerts ? <div className="bs-anchor" data-menu><button type="button" className="bs-icon-button" onClick={() => toggle('alerts')} aria-label={`Alerts, ${alerts.data ? `${unread.length} unread of ${active.length}` : 'not available'}`} aria-expanded={menu === 'alerts'}><Icon name="bell"/>{unread.length > 0 && <i className="bs-count">{unread.length}</i>}</button>
             {menu === 'alerts' && <div className="bs-pop bs-alert-pop"><div className="bs-pop-title bs-alert-pop-head"><span>{criticalAlertsOnly ? 'Critical alerts' : 'Alerts'}{unread.length > 0 && ` · ${unread.length} unread`}</span>{unread.length > 0 && <button type="button" className="bs-link" onClick={() => markRead(unread.map((alert) => alert.id))}>Mark all as read</button>}</div>
               {alerts.data === null ? (alerts.loading ? <p>Loading alerts…</p> : <ErrorState error={alerts.error} title="Alerts not available" onRetry={alerts.retry}/>) : active.length ? active.map((alert) => { const seen = !newAlertNotifications || read.includes(alert.id); return <div className={`bs-alert is-${alert.severity} ${seen ? 'is-read' : ''}`} key={alert.id}>

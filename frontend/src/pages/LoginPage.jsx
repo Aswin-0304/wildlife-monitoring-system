@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { authApi } from '../api.js';
 import { signedOutThisTab, useAuth } from '../auth/AuthContext.jsx';
 import AuthIcon from '../components/AuthIcons.jsx';
 import { introCardOffset } from '../components/introLayout.js';
@@ -16,7 +17,7 @@ export default function LoginPage({ entered = false, onIntent }) {
   const { signIn, connectionError, slow, refreshSession } = useAuth();
   const [identifier, setIdentifier] = useState(''), [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false), [showPassword, setShowPassword] = useState(false);
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [forgotOpen, setForgotOpen] = useState(false), [registerHelp, setRegisterHelp] = useState(false);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [forgotOpen, setForgotOpen] = useState(false), [forgotNote, setForgotNote] = useState(''), [forgotBusy, setForgotBusy] = useState(false), [registerHelp, setRegisterHelp] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false), [introComplete, setIntroComplete] = useState(false), [cardAppeared, setCardAppeared] = useState(true); // the card is never hidden by the intro
   const [forestReady, setForestReady] = useState(false), [resting, setResting] = useState(false), [retrying, setRetrying] = useState(false);
   const cardRef = useRef(null);
@@ -86,6 +87,13 @@ export default function LoginPage({ entered = false, onIntent }) {
       setError(loginError.status === 401 ? 'Those sign-in details were not recognized. Check them and try again.' : loginError.status === 0 ? `${loginError.message} Check your connection and try again.` : loginError.message || 'Unable to sign in right now. Try again shortly.');
     } finally { submitting.current = false; setBusy(false); }
   };
+  // FR-USR-006: the request goes to the person's administrator, who sets a new password on the Users page.
+  const askForPassword = async () => {
+    setForgotBusy(true);
+    try { const answer = await authApi.passwordReset(identifier.trim()); setForgotNote(answer?.message || 'Your administrator has been asked to set a new password for you.'); }
+    catch (failure) { setForgotNote(failure.status === 0 ? 'The request could not be sent. Check your connection and try again.' : 'The request could not be sent. Try again in a moment.'); }
+    finally { setForgotBusy(false); }
+  };
   const retry = async () => { setRetrying(true); await refreshSession(); setRetrying(false); };
   const buttonState = entered ? 'done' : busy ? 'busy' : 'idle';
 
@@ -104,8 +112,9 @@ export default function LoginPage({ entered = false, onIntent }) {
         <form onSubmit={submit} noValidate>
           <label className="auth-field"><span>Email or username</span><div className="auth-input-wrap"><AuthIcon name="user"/><input type="text" value={identifier} readOnly={busy} onChange={(event) => setIdentifier(event.target.value)} placeholder="Enter your email or username" autoComplete="username" required maxLength={254}/></div></label>
           <label className="auth-field"><span>Password</span><div className="auth-input-wrap"><AuthIcon name="lock"/><input type={showPassword ? 'text' : 'password'} value={password} readOnly={busy} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" autoComplete="current-password" required maxLength={72}/><button className="auth-show-password" type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? 'Hide' : 'Show'}</button></div></label>
-          <div className="auth-form-options"><label className="auth-remember"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)}/><span>Remember this device</span></label><button className="auth-forgot" type="button" onClick={() => {setForgotOpen((value) => !value);setError('')}}>Forgot password?</button></div>
-          {forgotOpen && <div className="auth-info" role="status">Please contact your ZOVIVE administrator. They can set a new password for you.</div>}
+          <div className="auth-form-options"><label className="auth-remember"><input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)}/><span>Remember this device</span></label><button className="auth-forgot" type="button" onClick={() => { setForgotOpen((value) => !value); setForgotNote(''); setError(''); }}>Forgot password?</button></div>
+          {forgotOpen && <div className="auth-info auth-forgot-box" role="status">{forgotNote || <>Type your username or email above, then send the request. Your administrator will be asked to set a new password for you.</>}
+            {!forgotNote && <button type="button" disabled={forgotBusy || !identifier.trim()} onClick={askForPassword}>{forgotBusy ? 'Sending…' : 'Send request'}</button>}</div>}
           {error && <div className="auth-error" role="alert">{error}</div>}
           <button className={`auth-submit is-${buttonState}`} type="submit" disabled={buttonState === 'idle' && (!identifier.trim() || !password)} aria-disabled={buttonState !== 'idle'} aria-busy={busy}>
             <span className="auth-submit-label" key={buttonState}>{BUTTON[buttonState]}</span>

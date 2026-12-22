@@ -2,7 +2,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthProvider, useAuth } from './auth/AuthContext.jsx';
 import { EntryProvider, MAX_WAIT_MS, PageBoundary, REVEAL_MS, useLayer, useSteadyFrames } from './auth/entry.jsx';
-import { can } from './auth/roles.js';
+import { allowed, can, readsAudit } from './auth/roles.js';
 import FieldLoader from './components/FieldLoader.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import IdleWatch from './settings/IdleWatch.jsx';
@@ -19,6 +19,9 @@ const Settings = lazy(() => import('./pages/Settings.jsx'));
 const LiveIndex = lazy(() => import('./pages/LiveIndex.jsx'));
 const MapPage = lazy(() => import('./pages/MapPage.jsx'));
 const Users = lazy(() => import('./pages/Users.jsx'));
+const History = lazy(() => import('./pages/History.jsx'));
+const AuditLog = lazy(() => import('./pages/AuditLog.jsx'));
+const Devices = lazy(() => import('./pages/Devices.jsx'));
 
 function AppRouter() {
   const location = useLocation();
@@ -53,7 +56,7 @@ function AppRouter() {
   // A role without forest data only ever gets the message that says so.
   // A Super Admin manages Executive Admin accounts and sees no forest data (SRS 2.2), so its only page is Users.
   else if (!can(user, 'forest-data')) page = <Suspense fallback={null}>{can(user, 'accounts')
-    ? <Routes><Route path="/users" element={<Users user={user} onLogout={signOut}/>}/><Route path="*" element={<Navigate to="/users" replace/>}/></Routes>
+    ? <Routes><Route path="/users" element={<Users user={user} onLogout={signOut}/>}/><Route path="/audit" element={<AuditLog user={user} onLogout={signOut}/>}/><Route path="*" element={<Navigate to="/users" replace/>}/></Routes>
     : <Dashboard user={user} onLogout={signOut}/>}</Suspense>;
   // Every page after sign-in has the same console frame (components/station/ConsoleShell.jsx).
   else {
@@ -63,6 +66,9 @@ function AppRouter() {
       <Route path="/repairs" element={<Repairs {...props}/>}/><Route path="/forests" element={can(user, 'company') ? <Dashboard {...props} forests/> : <Navigate to="/" replace/>}/>
       <Route path="/stations/:stationId/:section?" element={<Dashboard {...props}/>}/>
       <Route path="/map" element={<MapPage {...props}/>}/>
+      <Route path="/history" element={<History {...props}/>}/>
+      <Route path="/audit" element={readsAudit(user) ? <AuditLog {...props}/> : <Navigate to="/" replace/>}/>
+      <Route path="/devices" element={allowed(user, 'devices') ? <Devices {...props}/> : <Navigate to="/" replace/>}/>
       <Route path="/users" element={can(user, 'accounts') ? <Users {...props}/> : <Navigate to="/" replace/>}/>
       <Route path="/live" element={<LiveIndex {...props}/>}/><Route path="/detections" element={<Detections {...props}/>}/><Route path="/alerts" element={<Alerts {...props}/>}/>
       <Route path="/cameras" element={<Cameras {...props}/>}/><Route path="/analytics" element={<Analytics {...props}/>}/>

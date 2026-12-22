@@ -120,7 +120,13 @@ export const toDetection = (raw) => ({
   cameraId: text(raw.cameraId),
   detectedAt: text(raw.detectedAt),
   imageUrl: url(raw.imageUrl),
+  review: toReview(raw.review),
 });
+/** FR-DET-007/008: a person's check of a detection. species is the corrected one for a Wrong Species. */
+const toReview = (raw) => {
+  const status = oneOf(raw?.status, ['confirmed', 'corrected'], null);
+  return status ? { status, species: text(raw.species), by: text(raw.by), at: text(raw.at) } : null;
+};
 
 const PART = ['ok', 'warning', 'failed'];
 export const toNode = (product) => (raw) => ({
@@ -130,6 +136,8 @@ export const toNode = (product) => (raw) => ({
   lastHeartbeatAt: text(raw.lastHeartbeatAt),
   signal: number(raw.signal),
   location: point(raw.location),
+  registry: oneOf(raw.registry, ['active', 'blocked'], 'active'),
+  flagged: raw.flagged === true,
   ...(product === 'vision' && {
     parts: Object.fromEntries(['camera', 'computer', 'antenna', 'power'].map((name) => [name, oneOf(raw.parts?.[name], PART, 'unknown')])),
     batteryPercent: percent(raw.batteryPercent),
@@ -167,6 +175,11 @@ export const toEvent = (raw) => ({
   species: text(raw.species),
   confidence: percent(raw.confidence),
   breakDistanceM: number(raw.breakDistanceM),
+  // FR-DSH-009 to 011: what happened, where, and the photo of an animal sighting.
+  kind: oneOf(raw.kind, ['sighting', 'fence-breach', 'fence-touch', 'voltage-drop'], raw.product === 'vision' ? 'sighting' : 'fence-touch'),
+  cameraId: text(raw.cameraId),
+  nodeId: text(raw.nodeId),
+  imageUrl: url(raw.imageUrl),
 });
 
 export const toStations = (raw) => list(raw, 'stations').map(toStation);
@@ -177,9 +190,25 @@ export const toRepairs = (raw) => list(raw, 'repairs').map((row) => ({
   id: id(row), product: oneOf(row.product, ['vision', 'fence'], null), stationId: text(row.stationId), forestName: text(row.forestName),
   hardware: oneOf(row.hardware, ['fence-node', 'camera-node'], null), unitId: text(row.unitId), title: text(row.title) || 'Repair',
   severity: oneOf(row.severity, ['high', 'medium', 'low'], null), status: oneOf(row.status, ['open', 'dispatched', 'in-progress', 'resolved'], 'unknown'),
-  technician: text(row.technician), updatedAt: text(row.updatedAt),
+  technician: text(row.technician), technicianPhone: text(row.technicianPhone), technicianTeam: text(row.technicianTeam),
+  notes: text(row.notes), source: oneOf(row.source, ['flag', 'manual'], 'manual'), createdAt: text(row.createdAt), createdBy: text(row.createdBy), updatedAt: text(row.updatedAt),
 }));
-export const toForests = (raw) => list(raw, 'forests').map((row) => ({ id: id(row), name: text(row.name) }));
+export const toRepair = (raw) => toRepairs([raw])[0];
+export const toForests = (raw) => list(raw, 'forests').map((row) => ({ id: id(row), name: text(row.name), region: text(row.region), stationCount: number(row.stationCount) }));
+// Device  { key, id, product, stationId, forestId, registry: 'new'|'active'|'blocked'|'removed'|'replaced', registeredAt, certificate, replacedBy }
+export const toDevices = (raw) => list(raw, 'devices').map((row) => ({
+  key: text(row.key) || id(row), id: id(row), product: oneOf(row.product, ['vision', 'fence'], null), stationId: text(row.stationId), forestId: text(row.forestId), forestName: text(row.forestName),
+  registry: oneOf(row.registry, ['new', 'active', 'blocked', 'removed', 'replaced'], 'active'), registeredAt: text(row.registeredAt), certificate: text(row.certificate), replacedBy: text(row.replacedBy),
+}));
+// Site settings (FR-SET-013 to 020): the values in force, the values waiting to apply, and how the last change went.
+export const SITE_DEFAULTS = Object.freeze({ detectionSensitivity: 85, streamTimeoutMinutes: 5, streamQuality: '1080p', fenceTargetKv: 8.0, wireCutTriggerV: 500, onScreenAlerts: true });
+export const toSiteSettings = (raw) => ({
+  values: { ...SITE_DEFAULTS, ...(raw?.values || {}) },
+  pending: raw?.pending ? { ...SITE_DEFAULTS, ...raw.values, ...raw.pending } : null,
+  // FR-SET-013: Pending Sync, Applied, Apply Failed / Timed Out, or Queued (Station Offline)
+  status: oneOf(raw?.status, ['pending', 'applied', 'failed', 'queued'], 'applied'),
+  message: text(raw?.message), updatedAt: text(raw?.updatedAt), updatedBy: text(raw?.updatedBy),
+});
 export const toNodes = (raw, product) => list(raw, 'nodes').map(toNode(product));
 export const toDetections = (raw) => ({ todayCount: number(raw?.todayCount), items: list(raw?.items, 'detections').map(toDetection) });
 export const toStream = (raw) => {

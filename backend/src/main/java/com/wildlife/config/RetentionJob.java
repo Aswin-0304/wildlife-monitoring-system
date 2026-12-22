@@ -15,18 +15,22 @@ import java.time.Instant;
 /**
  * Applies the Admin Settings retention to the records this API keeps (SRS FR-RET-001): audit entries older than the audit
  * retention are archived when automatic archiving is on, otherwise deleted. Never earlier than a year (FR-RET-002), which
- * the settings already enforce. Events, alerts and repairs come from the data provider, which reads the same periods
- * when it is connected (they are part of GET /api/settings).
+ * the settings already enforce. Detection events and alerts kept by this API are deleted after their periods. Station
+ * data and repairs from the data provider follow the same periods there (they are part of GET /api/settings).
  */
 @Component
 public class RetentionJob {
     private static final Logger log = LoggerFactory.getLogger(RetentionJob.class);
     private final SettingsService settings;
     private final AuditEntryRepository audit;
+    private final com.wildlife.repository.AlertRepository alerts;
+    private final com.wildlife.repository.DetectionRepository detections;
 
-    public RetentionJob(SettingsService settings, AuditEntryRepository audit) {
+    public RetentionJob(SettingsService settings, AuditEntryRepository audit, com.wildlife.repository.AlertRepository alerts, com.wildlife.repository.DetectionRepository detections) {
         this.settings = settings;
         this.audit = audit;
+        this.alerts = alerts;
+        this.detections = detections;
     }
 
     @Scheduled(initialDelay = 60_000, fixedDelay = 21_600_000)   // shortly after start, then every 6 hours
@@ -35,6 +39,10 @@ public class RetentionJob {
         AdminSettings rules = settings.current();
         Instant before = Instant.now().minus(Duration.ofDays(Math.max(365, rules.getAuditRetentionDays())));
         int count = rules.isAutomaticArchiving() ? audit.archiveOlderThan(before) : audit.deleteOlderThan(before);
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        int oldAlerts = alerts.deleteOlderThan(now.minusDays(rules.getAlertRetentionDays()));
+        int oldEvents = detections.deleteOlderThan(now.minusDays(rules.getEventRetentionDays()));
+        if (oldAlerts + oldEvents > 0) log.info("Deleted {} alerts and {} detection events past their retention", oldAlerts, oldEvents);
         if (count > 0) log.info("{} {} audit entries older than {} days", rules.isAutomaticArchiving() ? "Archived" : "Deleted", count, rules.getAuditRetentionDays());
     }
 }

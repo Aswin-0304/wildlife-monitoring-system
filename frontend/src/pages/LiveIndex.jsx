@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { useWorkspaceReady } from '../auth/entry.jsx';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
 import Icon from '../components/station/Icon.jsx';
-import { CameraTile, recentByCamera, useStreams } from '../components/station/live.jsx';
-import { EmptyState, ErrorState, LoadingRows, PageHead, clock, useNow, useScope } from '../components/station/parts.jsx';
+import { allowed } from '../auth/roles.js';
+import { CameraTile, Ticker, recentByCamera, useStreams } from '../components/station/live.jsx';
+import { EmptyState, ErrorState, LoadingRows, PageHead, useNow, useScope } from '../components/station/parts.jsx';
 import { useResource } from '../hooks/useResource.js';
 import { POLL_MS, setViewer, stationSource } from '../services/stations/index.js';
 
 const LAYOUTS = [1, 4, 9, 12];   // FR-VID-006
-const TICKER_ROWS = 30;
 const keyOf = (stationId, cameraId) => `${stationId}/${cameraId}`;
 
 /** One list from every station; a station whose data fails is named instead of hiding the rest. */
@@ -35,10 +35,14 @@ export default function LiveIndex({ user, onLogout }) {
   const cameras = useResource(stations.data ? `wall-cameras:${scenario}:${chosenKey}` : null, (options) => fromEach(chosen, (station) => stationSource.getCameras(station.id, options)), POLL_MS);
   const detections = useResource(stations.data ? `wall-detections:${scenario}:${chosenKey}` : null,
     (options) => fromEach(chosen, (station) => stationSource.getDetections(station.id, options).then((data) => data.items)), POLL_MS);
+  // Each site's stream timeout (FR-SET-014); a station whose settings cannot be read uses the 5-minute default.
+  const timeouts = useResource(stations.data ? `wall-timeouts:${scenario}:${chosenKey}` : null,
+    async (options) => Object.fromEntries(await Promise.all(chosen.map((station) => stationSource.getSiteSettings(station.id, options).then((row) => [station.id, row.values.streamTimeoutMinutes]).catch(() => [station.id, null])))), POLL_MS);
   useWorkspaceReady(Boolean(stations.data || stations.error), !stations.error);
 
   const offlineStations = new Set(vision.filter((row) => row.status === 'offline').map((row) => row.id));
-  const streams = useStreams(null);
+  const forestOfStation = (id) => vision.find((row) => row.id === id)?.forestId || null;
+  const streams = useStreams(null, false, { forestOf: forestOfStation, timeoutOf: (id) => timeouts.data?.[id] });
   const all = cameras.data?.rows || [];
   const pages = Math.max(1, Math.ceil(all.length / layout)), at = Math.min(page, pages - 1);
   const shown = all.slice(at * layout, at * layout + layout);
@@ -61,7 +65,7 @@ export default function LiveIndex({ user, onLogout }) {
 
   const failed = [...(cameras.data?.failed || [])];
   return <ConsoleShell user={user} onLogout={onLogout} page="live" crumbs={[['Dashboard', link('/')], ['Live monitoring']]}>
-    <PageHead title="Live monitoring" sub="Every camera you may watch, on one screen. Live video stops by itself after 5 minutes without activity.">
+    <PageHead title="Live monitoring" sub="Every camera you may watch, on one screen. Live video stops by itself after the site's timeout without activity (5 minutes unless changed).">
       {stations.data && <span className="bs-chip is-info" aria-live="polite">{streams.count} live {streams.count === 1 ? 'stream' : 'streams'}</span>}</PageHead>
     {stations.data === null ? <section className="bs-panel bs-page-state">{stations.loading ? <LoadingRows rows={4}/> : <ErrorState error={stations.error} onRetry={stations.retry}/>}</section>
       : !vision.length ? <section className="bs-panel bs-page-state"><EmptyState title="No camera stations" hint="None of your base stations has Zovive Vision, so there is no video to watch."/></section>
@@ -87,25 +91,8 @@ export default function LiveIndex({ user, onLogout }) {
               : <div className={`bs-cameras bs-wall is-${layout} ${focus && shown.some((camera) => camera.key === focus) ? 'has-focus' : ''}`}>{shown.map((camera) => <CameraTile key={camera.key} camera={camera} station={chosen.length > 1 ? camera.stationName : null}
                   stream={streams.state[camera.key]} streams={streams} offline={offlineStations.has(camera.stationId)} detection={latest[camera.key]} focused={focus === camera.key} onFocus={onFocus}/>)}</div>}
           </section>
-          <Ticker resource={detections} onPick={showCamera} several={chosen.length > 1}/>
+          <Ticker rows={detections.data?.rows} resource={detections} onFocus={showCamera} several={chosen.length > 1} canVerify={allowed(user, 'verify')} forestOf={(item) => forestOfStation(item.stationId)}/>
         </div>
       </>}
   </ConsoleShell>;
-}
-
-/** FR-DET-005: the newest detections first, with picture, species and confidence. Picking one brings its camera forward. */
-function Ticker({ resource, onPick, several }) {
-  const rows = [...(resource.data?.rows || [])].sort((a, b) => String(b.detectedAt || '').localeCompare(String(a.detectedAt || ''))).slice(0, TICKER_ROWS);
-  return <section className="bs-panel bs-ticker"><div className="bs-panel-head"><h2>Detections</h2></div>
-    {resource.data === null ? (resource.error ? <ErrorState error={resource.error} onRetry={resource.retry}/> : <LoadingRows rows={5}/>)
-      : !rows.length ? <EmptyState title="No detections yet" hint="Animals seen by the cameras will appear here."/>
-      : <ol>{rows.map((item) => <li key={`${item.stationId}/${item.id}`}><button type="button" onClick={() => onPick(item)} title="Show this camera">
-        <Thumb url={item.imageUrl}/><span><b>{item.species}</b><small>{[several && item.stationName, item.cameraId].filter(Boolean).join(' · ') || 'Unknown camera'}</small></span>
-        <span><em>{item.confidence === null ? '—' : `${Math.round(item.confidence)}%`}</em><time dateTime={item.detectedAt || undefined}>{clock(item.detectedAt) || '—'}</time></span></button></li>)}</ol>}
-  </section>;
-}
-
-function Thumb({ url }) {
-  const [bad, setBad] = useState(null);
-  return <span className="bs-thumb">{url && url !== bad ? <img src={url} alt="" onError={() => setBad(url)}/> : <Icon name="paw" size={22}/>}</span>;
 }

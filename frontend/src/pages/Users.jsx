@@ -57,6 +57,9 @@ export default function Users({ user, onLogout }) {
   const rowForests = [...new Set(rows.flatMap((row) => row.forests))].sort();
   const set = (name) => (event) => setFilters({ ...filters, [name]: event.target.value });
   const creatable = data?.creatableRoles || [];
+  // FR-USR-022: a forest can be taken away on its own; a Forest Admin only takes away its own forests.
+  const removable = (id) => !data?.assignableForests || data.assignableForests.includes(id);
+  const resets = rows.filter((row) => row.passwordResetRequestedAt);
 
   return <ConsoleShell user={user} onLogout={onLogout} page="users" crumbs={[['Dashboard', link('/')], ['Users']]}>
     <PageHead title="Users" sub={user.role === 'SUPER_ADMIN' ? 'Executive Admin accounts.' : user.role === 'FOREST_ADMIN' ? 'The Rangers and Forest Admins of your forests.' : 'Forest Admin and Ranger accounts in every forest.'}>
@@ -65,6 +68,7 @@ export default function Users({ user, onLogout }) {
     </PageHead>
     {message && <div className={`bs-feedback is-banner ${message.ok ? '' : 'is-error'}`} role={message.ok ? 'status' : 'alert'}>{message.text}<button type="button" aria-label="Close message" onClick={() => setMessage(null)}><Icon name="close" size={16}/></button></div>}
 
+    {resets.length > 0 && <div className="bs-banner is-warn" role="status"><Icon name="users" size={24}/><div><b>{resets.length === 1 ? '1 person asked' : `${resets.length} people asked`} for a new password</b><span>{resets.map((row) => row.fullName || row.username).join(', ')}. Use Edit to set a new password and tell them in person or by phone.</span></div></div>}
     <section className="bs-panel">
       <div className="bs-panel-head"><h2>Accounts</h2>{data && <span className="is-muted" role="status">{filtered ? `${shown.length} of ${rows.length}` : `${rows.length} ${rows.length === 1 ? 'account' : 'accounts'}`}</span>}</div>
       {rows.length > 0 && <div className="bs-filters bs-user-filters">
@@ -81,8 +85,8 @@ export default function Users({ user, onLogout }) {
         : <ul className="bs-user-list">{shown.map((row) => <li key={row.id} className={row.status === 'INACTIVE' ? 'is-inactive' : ''}>
           <span className="bs-account"><span className="bs-avatar" aria-hidden="true">{(row.fullName || row.username).charAt(0).toUpperCase()}</span><span><b>{row.fullName || row.username}</b><small>{row.fullName ? `${row.username} · ` : ''}{row.email}{row.phone ? ` · ${row.phone}` : ''}</small></span></span>
           <span><i className="bs-badge">{roleLabel(row.role)}</i>{row.permissions.length > 0 && <small>{row.permissions.length} extra {row.permissions.length === 1 ? 'permission' : 'permissions'}</small>}</span>
-          <span className="bs-user-forests">{row.role === 'EXECUTIVE_ADMIN' ? <small>All forests</small> : row.forests.length ? row.forests.map((id) => <i key={id}>{nameOf(id)}</i>) : <small className="is-warn">No forest assigned</small>}</span>
-          <span><RecordStatus value={row.status}/><small>{row.lastSignInAt ? `Last sign-in ${ago(row.lastSignInAt)}` : 'Never signed in'}</small></span>
+          <span className="bs-user-forests">{row.role === 'EXECUTIVE_ADMIN' ? <small>All forests</small> : row.forests.length ? row.forests.map((id) => <i key={id}>{nameOf(id)}{row.canEdit && removable(id) && <button type="button" className="bs-chip-x" aria-label={`Remove ${row.username} from ${nameOf(id)}`} title="Remove access to this forest" onClick={() => setConfirming({ kind: 'remove-forest', row, forest: id, forestLabel: nameOf(id), remaining: row.forests.filter((other) => other !== id && removable(other)) })}>×</button>}</i>) : <small className="is-warn">No forest assigned</small>}</span>
+          <span><RecordStatus value={row.status}/><small>{row.lastSignInAt ? `Last sign-in ${ago(row.lastSignInAt)}` : 'Never signed in'}</small>{row.passwordResetRequestedAt && <small className="is-warn" data-reset>Asked for a new password {ago(row.passwordResetRequestedAt)}</small>}</span>
           <span className="bs-user-actions">{row.canEdit ? <>
             <button type="button" className="bs-button" onClick={() => setEditing({ ...BLANK, ...row, phone: row.phone || '', fullName: row.fullName || '', id: row.id, original: row })}>Edit</button>
             <button type="button" className="bs-button" onClick={() => setConfirming({ kind: row.status === 'ACTIVE' ? 'deactivate' : 'reactivate', row })}>{row.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'}</button>
@@ -177,20 +181,22 @@ const CONFIRM = {
   deactivate: ['Deactivate', 'They will be signed out at once and cannot sign in until the account is reactivated. Their history is kept.', 'deactivated'],
   reactivate: ['Reactivate', 'They will be able to sign in again with their current password.', 'reactivated'],
   delete: ['Delete', 'The account is removed for good. This cannot be undone. The account history keeps a record of it.', 'deleted'],
+  'remove-forest': ['Remove access', 'They lose access to this forest and its base stations at once. Their other forests and the account stay as they are.', 'removed from the forest'],
 };
 
-function Confirm({ kind, row, onClose, onDone }) {
+function Confirm({ kind, row, forest, forestLabel, remaining, onClose, onDone }) {
   const [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [verb, explain, past] = CONFIRM[kind], name = row.fullName || row.username;
   const go = async () => {
     setBusy(true); setError('');
     try {
       if (kind === 'delete') await usersApi.remove(row.id, reason.trim());
+      else if (kind === 'remove-forest') await usersApi.update(row.id, { forests: remaining, reason: reason.trim() });
       else await usersApi.update(row.id, { active: kind === 'reactivate', reason: reason.trim() });
-      onDone(`${name} has been ${past}.`);
+      onDone(kind === 'remove-forest' ? `${name} no longer has access to ${forestLabel}.` : `${name} has been ${past}.`);
     } catch (failure) { setError(failure.message || 'That did not work.'); setBusy(false); }
   };
-  return <Modal title={`${verb} ${name}?`} onClose={onClose}>
+  return <Modal title={kind === 'remove-forest' ? `Remove ${name} from ${forestLabel}?` : `${verb} ${name}?`} onClose={onClose}>
     <div className="bs-confirm"><p><b>{name}</b> ({roleLabel(row.role)}, {row.email})</p><p>{explain}</p>
       <label>Reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength="500" rows="2" placeholder="Optional. Kept in the account history." disabled={busy}/></label>
       {error && <div className="bs-feedback is-error" role="alert">{error}</div>}

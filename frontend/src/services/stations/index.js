@@ -15,7 +15,7 @@ if (!SOURCES[configured]) throw new Error(`VITE_STATION_DATA_SOURCE must be "moc
 export const stationSource = SOURCES[configured];
 export const usingMockData = stationSource === mockSource;
 /** Real data is limited to the signed-in account by the server; the mock data has to be told who is looking. */
-export const setViewer = (user) => { if (usingMockData) setMockViewer(can(user, 'company') ? null : user?.forests || []); };
+export const setViewer = (user) => { if (usingMockData) setMockViewer(can(user, 'company') ? null : user?.forests || [], user?.username); };
 
 const poll = Number(import.meta.env.VITE_STATION_POLL_MS ?? 30000);
 export const POLL_MS = Number.isFinite(poll) && poll > 0 ? Math.max(poll, 5000) : 0; // 0 turns automatic refresh off

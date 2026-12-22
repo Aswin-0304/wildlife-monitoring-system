@@ -28,6 +28,7 @@ import java.util.Map;
 public class AuthController {
     private final AuthenticationService authentication;
     private final AuthCookies authCookies;
+    @org.springframework.beans.factory.annotation.Autowired private com.wildlife.service.PasswordResetService passwordReset;
 
     public AuthController(AuthenticationService authentication, AuthCookies authCookies) {
         this.authentication = authentication;
@@ -49,6 +50,14 @@ public class AuthController {
                 .header(HttpHeaders.SET_COOKIE, cookie.build().toString())
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(new LoginResponse(result.user()));
+    }
+
+    /** Always the same answer, whether or not the account exists. */
+    @PostMapping("/password-reset")
+    public ResponseEntity<Map<String, String>> passwordReset(@RequestBody PasswordResetRequest request) {
+        passwordReset.request(request == null ? null : request.identifier());
+        return ResponseEntity.accepted().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(Map.of("message", "If this account exists, your administrator has been asked to set a new password for you."));
     }
 
     @GetMapping("/me")
@@ -82,4 +91,5 @@ public class AuthController {
     public record LoginRequest(@NotBlank @Size(max = 254) String identifier, @NotBlank @Size(max = 72) String password, boolean rememberMe) { }
     public record LoginResponse(AuthenticationService.UserView user) { }
     public record CsrfResponse(String token) { }
+    public record PasswordResetRequest(String identifier) { }
 }

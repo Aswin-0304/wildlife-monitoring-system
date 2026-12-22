@@ -1,8 +1,10 @@
 // Live video pieces shared by a station's Live video page and the unified Live monitoring page.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { recordActivity } from '../../api.js';
 import { stationSource } from '../../services/stations/index.js';
 import Icon from './Icon.jsx';
-import { Signal, ago, useNow } from './parts.jsx';
+import { explain } from '../../services/stations/errors.js';
+import { EmptyState, ErrorState, LoadingRows, Signal, ago, clock, useNow } from './parts.jsx';
 
 export const STREAM_MS = 5 * 60000;      // FR-VID-007: a stream nobody attends to stops after 5 minutes
 export const HIGHLIGHT_MS = 5 * 60000;   // FR-DET-010: a camera stays highlighted for 5 minutes after a detection
@@ -11,38 +13,50 @@ export const HIGHLIGHT_MS = 5 * 60000;   // FR-DET-010: a camera stays highlight
 export const cameraKey = (camera) => camera.key || camera.id;
 
 /**
- * Streams this person has started, by camera key: { busy } | { url, tracks, until } | { error } | { ended }.
+ * Streams this person has started, by camera key: { busy } | { url, tracks, until, ms } | { error } | { ended, minutes }.
  * Nothing streams before Go live, and each stream stops by itself at `until`.
- * `stationId` is used for cameras that do not name their own station.
+ * `stationId` is used for cameras that do not name their own station. `forestOf(stationId)` names the forest for the
+ * Audit Log (FR-AUD-012), and `timeoutOf(stationId)` gives the site's stream timeout in minutes (FR-SET-014, FR-VID-008).
  */
-export function useStreams(stationId, offline = false) {
+export function useStreams(stationId, offline = false, { forestOf = () => null, timeoutOf = () => null } = {}) {
   const [state, setState] = useState({}), controller = useRef(null), open = useRef(new Map());
+  const helpers = useRef({ forestOf, timeoutOf });
+  helpers.current = { forestOf, timeoutOf };
   const set = (key, value) => setState((old) => ({ ...old, [key]: value }));
-  const release = (key) => {
+  const msFor = (id) => { const minutes = Number(helpers.current.timeoutOf(id)); return Number.isFinite(minutes) && minutes > 0 ? minutes * 60000 : STREAM_MS; };
+  const note = (at, action, details, result = 'SUCCESS') => recordActivity({ action, forest: helpers.current.forestOf(at.stationId), target: `${at.stationId}/${at.cameraId}`, details, result });
+  const release = (key, why = 'stopped by the viewer') => {
     const at = open.current.get(key);
     if (!at) return;
     open.current.delete(key);
     stationSource.stopStream(at.stationId, at.cameraId).catch(() => { /* the server also stops unattended streams */ });
+    note(at, 'LIVE_VIEW_ENDED', `Live video of ${at.cameraId} at ${at.stationId} ended after ${Math.max(1, Math.round((Date.now() - at.since) / 1000))} s, ${why}`);
   };
   useEffect(() => {
     controller.current = new AbortController();
-    return () => { controller.current.abort(); [...open.current.keys()].forEach(release); };
+    return () => { controller.current.abort(); [...open.current.keys()].forEach((key) => release(key, 'the page was closed')); };
   }, []);
   const start = async (camera) => {
-    const { signal } = controller.current, key = cameraKey(camera), at = { stationId: camera.stationId || stationId, cameraId: camera.id };
+    const { signal } = controller.current, key = cameraKey(camera), at = { stationId: camera.stationId || stationId, cameraId: camera.id, since: Date.now() };
     set(key, { busy: true });
     try {
       const { streamUrl, tracks } = await stationSource.startStream(at.stationId, at.cameraId, { signal });
       if (signal.aborted) return;
       open.current.set(key, at);
-      set(key, { url: streamUrl, tracks, until: Date.now() + STREAM_MS });
-    } catch (error) { if (!signal.aborted) set(key, { error }); }
+      const ms = msFor(at.stationId);
+      set(key, { url: streamUrl, tracks, ms, until: Date.now() + ms });
+      note(at, 'LIVE_VIEW_STARTED', `Started live video of ${at.cameraId} at ${at.stationId}`);
+    } catch (error) {
+      if (signal.aborted) return;
+      set(key, { error });
+      note(at, 'LIVE_VIEW_STARTED', `Live video of ${at.cameraId} at ${at.stationId} could not start`, 'FAILURE');
+    }
   };
-  const stop = (key, ended = false) => { release(key); set(key, ended ? { ended } : undefined); };
-  const keep = (key) => setState((old) => (old[key]?.url ? { ...old, [key]: { ...old[key], until: Date.now() + STREAM_MS } } : old));
+  const stop = (key, ended = false) => { const minutes = Math.round((state[key]?.ms || STREAM_MS) / 60000); release(key, ended ? `unattended for ${minutes} minutes` : undefined); set(key, ended ? { ended, minutes } : undefined); };
+  const keep = (key) => setState((old) => (old[key]?.url ? { ...old, [key]: { ...old[key], until: Date.now() + (old[key].ms || STREAM_MS) } } : old));
   const live = Object.keys(state).filter((key) => state[key]?.url);
   useEffect(() => { if (offline) live.forEach((key) => stop(key)); }, [offline]);
-  return { state, start, stop, keep, live, count: live.length, fail: (key) => { release(key); set(key, { error: new Error('Playback failed') }); } };
+  return { state, start, stop, keep, live, count: live.length, fail: (key) => { release(key, 'playback failed'); set(key, { error: new Error('Playback failed') }); } };
 }
 
 /** The newest detection of each camera, if it is recent enough to highlight. `keyOf` names the camera of a detection. */
@@ -114,7 +128,7 @@ export function CameraTile({ camera, stream = {}, streams, offline, detection, s
   const [badImage, setBadImage] = useState(null), media = useRef(null), key = cameraKey(camera);
   const online = camera.status === 'online' && !offline, live = online && Boolean(stream.url);
   const image = camera.snapshotUrl && camera.snapshotUrl !== badImage ? camera.snapshotUrl : null;
-  const note = stream.error ? 'Live video could not start' : stream.ended ? 'Stopped after 5 minutes without activity' : '';
+  const note = stream.error ? 'Live video could not start' : stream.ended ? `Stopped after ${stream.minutes || 5} minutes without activity` : '';
   const focus = onFocus && <button type="button" className="bs-button" aria-pressed={focused} onClick={() => onFocus(key)}><Icon name="expand" size={16}/>{focused ? 'Back to grid' : 'Focus'}</button>;
   let body;
   if (!online) body = <div className="bs-tile-state"><Icon name="camera" size={30}/><b className={camera.status === 'unknown' && !offline ? '' : 'is-bad'}>{offline ? 'Base station offline' : camera.status === 'unknown' ? 'Status not available' : 'Camera offline'}</b><span>{ago(camera.lastSeenAt) ? `Last seen ${ago(camera.lastSeenAt)}` : 'Last seen time not available'}</span></div>;
@@ -126,4 +140,53 @@ export function CameraTile({ camera, stream = {}, streams, offline, detection, s
   return <article className={`bs-tile ${detection ? 'is-detected' : ''} ${focused ? 'is-focused' : ''}`} data-camera={key}>{body}
     <div className="bs-tags">{live ? <><b className="is-live">LIVE</b><Countdown until={stream.until} onEnd={() => streams.stop(key, true)}/></> : online && image && <b>Snapshot{ago(camera.snapshotAt) ? ` · ${ago(camera.snapshotAt)}` : ''}</b>}{detection && <b className="is-detection">{detection.species} detected</b>}</div>
     <footer><span>{station ? `${station} · ` : ''}{camera.id} · {camera.name || 'Name not available'}</span><Signal level={online ? camera.signal : 0}/></footer></article>;
+}
+
+export const SPECIES = ['Elephant', 'Tiger', 'Leopard', 'Gaur', 'Sambar deer', 'Spotted deer', 'Wild boar', 'Sloth bear', 'Dhole', 'Unidentified'];
+
+/**
+ * The live detections list (FR-DET-005 to 009): photo, species and confidence, newest first, with Confirm, Wrong Species
+ * and Focus Cam on every entry. Reviews are saved without leaving the screen. Rows need stationId; stationName and forestId
+ * are used when given.
+ */
+export function Ticker({ rows, resource, canVerify, onFocus, forestOf, several = false, limit = 30 }) {
+  const [reviews, setReviews] = useState({}), [open, setOpen] = useState(null), [species, setSpecies] = useState(''), [busy, setBusy] = useState(null), [problem, setProblem] = useState(null);
+  const shown = [...(rows || [])].sort((a, b) => String(b.detectedAt || '').localeCompare(String(a.detectedAt || ''))).slice(0, limit);
+  const keyOf = (item) => `${item.stationId}/${item.id}`;
+  const review = async (item, action, chosen) => {
+    const key = keyOf(item);
+    setBusy(key); setProblem(null);
+    try {
+      const saved = await stationSource.reviewDetection(item.stationId, item.id, { action, species: chosen });
+      setReviews((old) => ({ ...old, [key]: saved.review })); setOpen(null);
+      recordActivity({ action: action === 'confirm' ? 'DETECTION_CONFIRMED' : 'DETECTION_CORRECTED', forest: forestOf(item), target: item.id,
+        details: action === 'confirm' ? `Confirmed ${item.species} on ${item.cameraId || 'a camera'} at ${item.stationId}` : `Corrected ${item.species} to ${chosen} on ${item.cameraId || 'a camera'} at ${item.stationId}` });
+    } catch (error) { setProblem({ key, text: explain(error) }); }
+    finally { setBusy(null); }
+  };
+  return <section className="bs-panel bs-ticker"><div className="bs-panel-head"><h2>Detections</h2></div>
+    {resource.data === null ? (resource.error ? <ErrorState error={resource.error} onRetry={resource.retry}/> : <LoadingRows rows={5}/>)
+      : !shown.length ? <EmptyState title="No detections yet" hint="Animals seen by the cameras will appear here."/>
+      : <ol>{shown.map((item) => {
+        const key = keyOf(item), done = reviews[key] || item.review;
+        return <li key={key}>
+          <div className="bs-ticker-row"><Thumb url={item.imageUrl}/><span><b>{done?.status === 'corrected' ? done.species : item.species}</b><small>{[several && (item.stationName || item.stationId), item.cameraId].filter(Boolean).join(' · ') || 'Unknown camera'}</small></span>
+            <span><em>{item.confidence === null ? '—' : `${Math.round(item.confidence)}%`}</em><time dateTime={item.detectedAt || undefined}>{clock(item.detectedAt) || '—'}</time></span></div>
+          {done && <p className={`bs-review is-${done.status}`}>{done.status === 'confirmed' ? 'Confirmed' : `Corrected from ${item.species}`}{done.by ? ` by ${done.by}` : ''}</p>}
+          <div className="bs-ticker-actions">
+            {canVerify && !done && <><button type="button" className="bs-button is-small" disabled={busy === key} onClick={() => review(item, 'confirm')}>Confirm</button>
+              <button type="button" className="bs-button is-small" aria-expanded={open === key} disabled={busy === key} onClick={() => { setOpen(open === key ? null : key); setSpecies(''); }}>Wrong species</button></>}
+            {onFocus && <button type="button" className="bs-button is-small" onClick={() => onFocus(item)}><Icon name="expand" size={14}/>Focus cam</button>}
+          </div>
+          {open === key && <form className="bs-ticker-fix" onSubmit={(event) => { event.preventDefault(); if (species) review(item, 'correct', species); }}>
+            <label>Correct species<select value={species} onChange={(event) => setSpecies(event.target.value)} required><option value="">Choose…</option>{SPECIES.filter((name) => name.toLowerCase() !== item.species.toLowerCase()).map((name) => <option key={name}>{name}</option>)}</select></label>
+            <button type="submit" className="bs-button is-small is-primary" disabled={!species || busy === key}>{busy === key ? 'Saving…' : 'Save'}</button><button type="button" className="bs-button is-small" onClick={() => setOpen(null)}>Cancel</button></form>}
+          {problem?.key === key && <p className="bs-feedback is-error" role="alert">{problem.text}</p>}
+        </li>; })}</ol>}
+  </section>;
+}
+
+function Thumb({ url }) {
+  const [bad, setBad] = useState(null);
+  return <span className="bs-thumb">{url && url !== bad ? <img src={url} alt="" onError={() => setBad(url)}/> : <Icon name="paw" size={22}/>}</span>;
 }

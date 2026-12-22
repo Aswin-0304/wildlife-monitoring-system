@@ -2,7 +2,9 @@ import { Link } from 'react-router-dom';
 import { useWorkspaceReady } from '../auth/entry.jsx';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
 import Icon from '../components/station/Icon.jsx';
+import ForestManager from '../components/station/ForestManager.jsx';
 import LiveMap from '../components/station/LiveMap.jsx';
+import { managesForests } from '../auth/roles.js';
 import { AlertRows, ErrorState, PageHead, Resource, Stat, Status, ago, newestAlerts, useScope } from '../components/station/parts.jsx';
 import { useResource } from '../hooks/useResource.js';
 import { POLL_MS, stationSource } from '../services/stations/index.js';
@@ -33,7 +35,7 @@ export default function CompanyDashboard({ user, onLogout, forestsOnly = false }
         return <li key={forest.id}><Link to={link('/stations', { forest: forest.id })}><span><b>{forest.name || forest.id}</b><small>{stations.data ? `${own.length} ${own.length === 1 ? 'station' : 'stations'}` : 'Stations not available'}{open === null ? '' : ` · ${open} active ${open === 1 ? 'alert' : 'alerts'}`}</small></span>{!stations.data || !own.length ? <Status tone="muted">{stations.data ? 'No stations' : 'Not available'}</Status> : down ? <Status tone="bad">{down} offline</Status> : <Status tone="ok">All online</Status>}</Link></li>; })}</ul>}</Resource></section>;
   const map = <LiveMap wide title="Map of base stations" markers={rows.map((row) => ({ id: row.id, type: 'station', title: row.name || row.id, status: { online: 'Online', offline: 'Offline', unknown: 'Status unknown' }[row.status], tone: { online: 'ok', offline: 'bad', unknown: 'muted' }[row.status], detail: row.forestName || '', location: row.location, to: stationLink(row.id) }))}/>;
   const updated = stations.loadedAt ? `Updated ${ago(new Date(stations.loadedAt).toISOString())}` : '';
-  if (forestsOnly) return <ConsoleShell {...shell}><PageHead title="Forests" sub="Every forest and how its base stations are doing."><span>{updated}</span></PageHead>{forestList}{map}</ConsoleShell>;
+  if (forestsOnly) return <ConsoleShell {...shell}><PageHead title="Forests" sub="Every forest and how its base stations are doing."><span>{updated}</span></PageHead>{forestList}{managesForests(user) && <ForestManager stations={stations} scenario={scenario} onChanged={() => { stations.retry(); overview.retry(); }}/>}{map}</ConsoleShell>;
 
   return <ConsoleShell {...shell}>
     <PageHead title="All forests" sub="Company dashboard for Zovive Vision and Zovive Fence."><span>{updated}</span><Link className="bs-button is-primary" to={link('/stations')}>All base stations<Icon name="arrow" size={16}/></Link></PageHead>

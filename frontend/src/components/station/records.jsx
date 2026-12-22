@@ -4,6 +4,7 @@ import { useResource } from '../../hooks/useResource.js';
 import ConsoleShell from './ConsoleShell.jsx';
 import Icon from './Icon.jsx';
 import { LoadingRows, PageHead, useScope } from './parts.jsx';
+import { explain } from '../../services/stations/errors.js';
 
 /**
  * Pages that keep records in the monitoring service's own database (the Spring Boot REST API):
@@ -37,7 +38,7 @@ export function useChange(after) {
   const run = async (action, done) => {
     setBusy(true); setMessage(null);
     try { await action(); setMessage({ ok: true, text: done }); after?.(); return true; }
-    catch (error) { setMessage({ ok: false, text: error.message || 'The change could not be saved.' }); return false; }
+    catch (error) { setMessage({ ok: false, text: explain(error) }); return false; }
     finally { setBusy(false); }
   };
   const note = message && <div className={`bs-feedback ${message.ok ? '' : 'is-error'}`} role={message.ok ? 'status' : 'alert'}>{message.text}</div>;

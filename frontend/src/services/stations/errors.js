@@ -30,3 +30,13 @@ export const kindForStatus = (status) => {
   if (status === 408 || status === 504) return 'timeout';
   return 'server';
 };
+
+/** One line for a failed change: the source's own reason when it gave one, otherwise the plain description. */
+export function explain(error) {
+  if (error instanceof StationDataError) {
+    if (error.message && error.message !== error.kind && error.kind === 'invalid') return `${error.message}.`;
+    const { title, hint } = describeError(error);
+    return `${title}. ${hint}`;
+  }
+  return error?.message || 'The change could not be saved.';
+}

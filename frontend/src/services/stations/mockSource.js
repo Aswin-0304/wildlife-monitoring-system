@@ -1,7 +1,11 @@
 // Sample data with the same functions and shapes as apiSource.js. Names are deliberately neutral ("Sample Forest A"), so
 // nobody can mistake them for a real place. Totals are counted from the same records, so every screen agrees.
 import { StationDataError } from './errors.js';
-import { toAlerts, toCameras, toDetections, toEvents, toFence, toNodes, toForests, toOverview, toRepairs, toStation, toStations, toStream } from './mappers.js';
+import { SITE_DEFAULTS, toAlerts, toCameras, toDetections, toDevices, toEvents, toFence, toNodes, toForests, toOverview, toRepair, toRepairs, toSiteSettings, toStation, toStations, toStream } from './mappers.js';
+import { resetStore, save, store } from './mockStore.js';
+
+export { hasChanges as hasMockChanges } from './mockStore.js';
+export const resetMockChanges = resetStore;
 
 const OPENED = Date.now();
 const minutes = (count) => count * 60000;
@@ -29,10 +33,10 @@ export const currentScenario = () => {
   return SCENARIOS.some(([key]) => key === value) ? value : 'normal';
 };
 
-const FORESTS = [{ id: 'F-A', name: 'Sample Forest A' }, { id: 'F-B', name: 'Sample Forest B' }, { id: 'F-C', name: 'Sample Forest C' }];
+const forestList = () => store().forests;
 // null: every forest (the Executive Admin). Otherwise the forests assigned to the signed-in account.
-let viewerForests = null;
-export const setMockViewer = (forests) => { viewerForests = forests; };
+let viewerForests = null, viewerName = 'you';
+export const setMockViewer = (forests, name) => { viewerForests = forests; if (name) viewerName = name; };
 const seesAll = () => viewerForests === null;
 
 const STATIONS = [
@@ -42,14 +46,16 @@ const STATIONS = [
   { id: 'SAMPLE-B2', name: 'Forest B, station 2', forestId: 'F-B', products: ['vision', 'fence'], signal: 3, at: [11.566, 76.352], cameras: 5, fenceNodes: 4, up: 0.8, days: 1.5, storage: 71, temp: 39, offline: true },
   { id: 'SAMPLE-C1', name: 'Forest C, station 1', forestId: 'F-C', products: ['vision', 'fence'], signal: 2, at: [11.905, 76.31], cameras: 5, fenceNodes: 4, up: 1.9, days: 5.4, storage: 38, temp: 40 },
 ];
-const forestName = (station) => FORESTS.find((forest) => forest.id === station.forestId).name;
-const visible = () => STATIONS.filter((station) => seesAll() || viewerForests.includes(station.forestId));
+const forestOf = (station) => store().stationForest[station.id] || station.forestId;
+const forestName = (station) => forestList().find((forest) => forest.id === forestOf(station))?.name || forestOf(station);
+const visible = () => STATIONS.filter((station) => seesAll() || viewerForests.includes(forestOf(station)));
+const siteValues = (station) => ({ ...SITE_DEFAULTS, ...(store().siteSettings[station.id]?.values || {}) });
 const isOffline = (station, scenario) => (Boolean(station.offline) && scenario !== 'calm') || scenario === 'offline';
 
 const rawStation = (station, scenario) => {
   const offline = isOffline(station, scenario), partial = scenario === 'partial';
   return {
-    id: station.id, name: station.name, forestId: station.forestId, forestName: forestName(station), products: station.products,
+    id: station.id, name: station.name, forestId: forestOf(station), forestName: forestName(station), products: station.products,
     status: offline ? 'offline' : 'online', signal: offline ? 0 : partial ? null : station.signal, lastSyncAt: partial ? null : ago(offline ? 42 : 0),
     location: { lat: station.at[0], lng: station.at[1] },
     system: {
@@ -86,7 +92,11 @@ const rawCameras = (station, scenario) => Array.from({ length: station.cameras }
     signal: down ? 0 : scenario === 'partial' ? null : [3, 2, 3, 0, 1, 3, 2, 3][i], snapshotUrl: down || !picture ? null : `${IMG}/${picture}.webp`, snapshotAt: down || !picture ? null : ago(i + 1), snapshotBoxes: down || !picture ? [] : PICTURE_BOXES[picture] || [], lastSeenAt: down ? ago(isOffline(station, scenario) ? 42 : 25) : null,
   };
 });
-const rawVisionNodes = (station, scenario) => rawCameras(station, scenario).map((camera, i) => {
+/** Removed and replaced devices leave the station; blocked ones stay, marked (FR-REG-002). Open flags show on the node (FR-DEV-013). */
+const overlay = (station, nodes) => nodes.filter((node) => !['removed', 'replaced'].includes(store().devices[`${station.id}/${node.id}`]?.registry))
+  .map((node) => ({ ...node, registry: store().devices[`${station.id}/${node.id}`]?.registry === 'blocked' ? 'blocked' : 'active',
+    flagged: store().repairs.some((row) => row.stationId === station.id && row.unitId === node.id && row.source === 'flag' && row.status !== 'resolved') }));
+const rawVisionNodes = (station, scenario) => overlay(station, rawCameras(station, scenario).map((camera, i) => {
   const base = { id: `VN-${two(i)}`, location: camera.location };
   if (scenario === 'partial') return base;
   if (isOffline(station, scenario)) return { ...base, status: 'not-responding', signal: 0, lastHeartbeatAt: ago(42) };
@@ -95,9 +105,10 @@ const rawVisionNodes = (station, scenario) => rawCameras(station, scenario).map(
     ...base, status: weak ? 'weak-signal' : 'ok', signal: failed ? 2 : camera.signal, lastHeartbeatAt: ago(0), batteryPercent: low ? 17 : 94 - i * 6, charging: !low && i !== 6,
     parts: { camera: failed ? 'failed' : 'ok', computer: 'ok', antenna: weak ? 'warning' : 'ok', power: low ? 'warning' : 'ok' },
   };
-});
+}));
 const cut = (station, scenario) => scenario === 'wire-cut' && station.id === 'SAMPLE-A1';
-const rawFenceNodes = (station, scenario) => Array.from({ length: station.fenceNodes }, (_, i) => {
+const rawFenceNodes = (station, scenario) => overlay(station, rawFenceNodesBare(station, scenario));
+const rawFenceNodesBare = (station, scenario) => Array.from({ length: station.fenceNodes }, (_, i) => {
   const base = { id: `FN-${two(i)}`, location: around(station, i, station.fenceNodes, 0.02) };
   if (scenario === 'partial') return base;
   if (isOffline(station, scenario)) return { ...base, status: 'not-responding', signal: 0, lastHeartbeatAt: ago(42) };
@@ -105,17 +116,17 @@ const rawFenceNodes = (station, scenario) => Array.from({ length: station.fenceN
   return { ...base, status: i === 2 ? 'weak-signal' : 'ok', signal: i === 2 ? 1 : 3, lastHeartbeatAt: ago(0) };
 });
 const rawFence = (station, scenario) => {
-  const points = rawFenceNodes(station, scenario).map(({ location }) => [location.lat, location.lng]), line = [...points, points[0]];
+  const points = rawFenceNodesBare(station, scenario).map(({ location }) => [location.lat, location.lng]), line = [...points, points[0]];
   const names = ['North', 'East', 'South', 'West'];
   if (scenario === 'partial' || isOffline(station, scenario)) return { line, sectors: names.map((name, i) => ({ id: `S${i + 1}`, name: `${name} sector` })) };
   const broken = cut(station, scenario);
-  return { outgoingKv: broken ? 6.2 : 8.1, returnKv: broken ? 0.9 : 7.5, breakDistanceM: broken ? 640 : null, line, sectors: names.map((name, i) => ({ id: `S${i + 1}`, name: `${name} sector`, status: i === 1 && broken ? 'fault' : i === 2 ? 'warning' : 'ok' })) };
+  return { outgoingKv: broken ? 6.2 : 8.1, returnKv: broken ? 0.9 : 7.8, breakDistanceM: broken ? 640 : null, line, sectors: names.map((name, i) => ({ id: `S${i + 1}`, name: `${name} sector`, status: i === 1 && broken ? 'fault' : i === 2 ? 'warning' : 'ok' })) };
 };
 
 const SIGHTINGS = [['Tiger', 93, 0, 2], ['Wild boar', 87, 2, 17], ['Sambar deer', 90, 1, 36], ['Elephant', 97, 5, 58], ['Sambar deer', 82, 4, 77], ['Gaur', 89, 6, 103]];
 const rawDetections = (station, scenario) => {
   const items = SIGHTINGS.filter(([, , camera]) => camera < station.cameras).map(([species, confidence, camera, when], i) => ({
-    id: `${station.id}-D${i + 1}`, species, confidence: scenario === 'partial' ? null : confidence, cameraId: `CAM-${two(camera)}`, detectedAt: scenario === 'partial' ? null : before(when + STATIONS.indexOf(station) * 11), imageUrl: i === 0 && scenario !== 'partial' ? `${IMG}/tiger.webp` : null,
+    id: `${station.id}-D${i + 1}`, species, confidence: scenario === 'partial' ? null : confidence, cameraId: `CAM-${two(camera)}`, detectedAt: scenario === 'partial' ? null : before(when + STATIONS.indexOf(station) * 11), imageUrl: scenario === 'partial' ? null : `${IMG}/${PICTURES[camera] || 'tiger'}.webp`, review: store().reviews[`${station.id}-D${i + 1}`] || null,
   }));
   return { todayCount: scenario === 'partial' ? null : items.filter((item) => Date.parse(item.detectedAt) >= new Date().setHours(0, 0, 0, 0)).length, items };
 };
@@ -125,27 +136,35 @@ const rawAlerts = (station, scenario) => {
   if (cut(station, scenario)) rows.push({ ...from, id: `${station.id}-cut`, product: 'fence', severity: 'critical', title: 'Fence wire cut', detail: 'East sector, 640 m from the station', createdAt: before(3) });
   if (isOffline(station, scenario)) rows.push({ ...from, id: `${station.id}-off`, product: null, severity: 'critical', title: 'Base station offline', detail: 'No data received', createdAt: before(42) });
   else {
+    const fence = station.fenceNodes && !cut(station, scenario) && scenario !== 'partial' ? rawFence(station, scenario) : null, drop = fence ? Math.round((fence.outgoingKv - fence.returnKv) * 1000) : 0;
+    if (fence && drop >= siteValues(station).wireCutTriggerV) rows.push({ ...from, id: `${station.id}-drop`, product: 'fence', severity: 'critical', title: 'Fence voltage dropped', detail: `${drop} V drop, at or above the ${siteValues(station).wireCutTriggerV} V trigger`, createdAt: before(1) });
     if (station.fenceNodes) rows.push({ ...from, id: `${station.id}-weak`, product: 'fence', severity: 'warning', title: 'Fence node has a weak signal', detail: 'FN-03', createdAt: before(19) });
     if (station.cameras > 4) rows.push({ ...from, id: `${station.id}-cam`, product: 'vision', severity: 'warning', title: 'Camera has failed', detail: 'CAM-04', createdAt: before(25) });
   }
   return rows;
 };
+// FR-DSH-008 to 011 and FR-HIS-001: two weeks of history, camera sightings with their photo and fence events with distance.
+const HISTORY_SPECIES = ['Elephant', 'Sambar deer', 'Wild boar', 'Gaur', 'Tiger', 'Leopard', 'Spotted deer', 'Sloth bear'];
 const rawEvents = (scenario) => (scenario === 'empty' ? [] : visible().filter((station) => !isOffline(station, scenario)).flatMap((station) => {
-  const from = { stationId: station.id, forestName: forestName(station) };
+  const from = { stationId: station.id, forestName: forestName(station) }, n = STATIONS.indexOf(station);
+  const picture = (camera) => `${IMG}/${PICTURES[camera] || 'tiger'}.webp`;
+  const past = station.cameras ? Array.from({ length: 14 }, (_, day) => [0, 1].slice(0, 1 + ((day + n) % 2)).map((k) => {
+    const camera = (day * 3 + k + n) % station.cameras, species = HISTORY_SPECIES[(day * 2 + k + n) % HISTORY_SPECIES.length];
+    return { ...from, id: `E-${station.id}-H${day}-${k}`, product: 'vision', kind: 'sighting', species, confidence: 78 + ((day * 7 + k * 5 + n) % 20), cameraId: `CAM-${two(camera)}`, imageUrl: picture(camera), at: before((day + 1) * 1440 + k * 310 + n * 47) };
+  })).flat() : [];
+  const fencePast = station.fenceNodes ? Array.from({ length: 5 }, (_, i) => (i % 2
+    ? { ...from, id: `E-${station.id}-F${i}`, product: 'fence', kind: 'fence-breach', title: 'Wire break found', breakDistanceM: 180 + i * 95 + n * 30, nodeId: `FN-${two(i % station.fenceNodes)}`, at: before((i * 3 + 2) * 1440 + n * 60) }
+    : { ...from, id: `E-${station.id}-F${i}`, product: 'fence', kind: 'fence-touch', title: 'Animal touched the fence', nodeId: `FN-${two(i % station.fenceNodes)}`, at: before((i * 3 + 1) * 1440 + n * 90) })) : [];
   return [
-    ...rawDetections(station, scenario).items.map((row) => ({ ...from, id: `E-${row.id}`, product: 'vision', species: row.species, confidence: row.confidence, at: row.detectedAt })),
-    ...(station.fenceNodes ? [{ ...from, id: `E-${station.id}-touch`, product: 'fence', title: 'Animal touched the fence', at: before(48 + STATIONS.indexOf(station) * 9) }] : []),
-    ...(cut(station, scenario) ? [{ ...from, id: `E-${station.id}-cut`, product: 'fence', title: 'Wire cut', breakDistanceM: 640, at: before(3) }] : []),
+    ...rawDetections(station, scenario).items.map((row) => ({ ...from, id: `E-${row.id}`, product: 'vision', kind: 'sighting', species: row.review?.status === 'corrected' ? row.review.species : row.species, confidence: row.confidence, cameraId: row.cameraId, imageUrl: row.imageUrl, at: row.detectedAt })),
+    ...(station.fenceNodes ? [{ ...from, id: `E-${station.id}-touch`, product: 'fence', kind: 'fence-touch', title: 'Animal touched the fence', nodeId: 'FN-02', at: before(48 + n * 9) }] : []),
+    ...(cut(station, scenario) ? [{ ...from, id: `E-${station.id}-cut`, product: 'fence', kind: 'fence-breach', title: 'Wire cut', breakDistanceM: 640, nodeId: 'FN-02', at: before(3) }] : []),
+    ...past, ...fencePast,
   ];
 }));
 
-const repair = (id, at, product, unitId, title, severity, status, technician, when) => ({ id, stationId: at, forestName: forestName(STATIONS.find((station) => station.id === at)), product, hardware: product === 'fence' ? 'fence-node' : 'camera-node', unitId, title, severity, status, technician, updatedAt: before(when) });
-const REPAIRS = [
-  repair('R-001', 'SAMPLE-A1', 'vision', 'VN-04', 'Camera has failed', 'high', 'open', null, 24),
-  repair('R-002', 'SAMPLE-B1', 'fence', 'FN-03', 'Weak signal, check the antenna', 'medium', 'dispatched', 'Sample technician 1', 190),
-  repair('R-003', 'SAMPLE-C1', 'vision', 'VN-05', 'Battery does not charge', 'medium', 'in-progress', 'Sample technician 2', 1500),
-  repair('R-004', 'SAMPLE-A1', 'fence', 'FN-01', 'Insulator replaced', 'low', 'resolved', 'Sample technician 1', 4400),
-];
+const withForest = (row) => { const station = STATIONS.find((item) => item.id === row.stationId); return { ...row, forestName: station ? forestName(station) : null }; };
+const repairsInView = () => store().repairs.filter((row) => visible().some((station) => station.id === row.stationId));
 
 const wait = (ms, signal) => new Promise((resolve, reject) => {
   const timer = setTimeout(resolve, ms);
@@ -172,16 +191,16 @@ export const mockSource = {
     const nodes = STATIONS.flatMap((station) => [...rawVisionNodes(station, scenario), ...rawFenceNodes(station, scenario)]);
     const partial = scenario === 'partial';
     return toOverview({
-      forests: FORESTS, openRepairs: partial ? null : REPAIRS.filter((row) => row.status !== 'resolved').length, activeUsers: partial ? null : 12, storageUsedPercent: partial ? null : STATIONS.reduce((sum, station) => sum + station.storage, 0) / STATIONS.length,
+      forests: forestList(), openRepairs: partial ? null : store().repairs.filter((row) => row.status !== 'resolved').length, activeUsers: partial ? null : 12, storageUsedPercent: partial ? null : STATIONS.reduce((sum, station) => sum + station.storage, 0) / STATIONS.length,
       cameras: count(STATIONS.flatMap((station) => rawCameras(station, scenario)), (row) => row.status === 'online'), nodes: partial ? null : count(nodes, (row) => row.status !== 'not-responding'),
     });
   }),
   getAllAlerts: ({ signal } = {}) => respond(signal, (scenario) => toAlerts(visible().flatMap((station) => rawAlerts(station, scenario)))),
   getEvents: ({ signal } = {}) => respond(signal, (scenario) => toEvents(rawEvents(scenario))),
 
-  getRepairs: ({ signal } = {}) => respond(signal, (scenario) => toRepairs(scenario === 'empty' ? [] : REPAIRS.filter((row) => visible().some((station) => station.id === row.stationId)))),
+  getRepairs: ({ signal } = {}) => respond(signal, (scenario) => toRepairs(scenario === 'empty' ? [] : repairsInView().map(withForest))),
 
-  getForests: ({ signal } = {}) => respond(signal, () => toForests(FORESTS.filter((forest) => seesAll() || viewerForests.includes(forest.id)))),
+  getForests: ({ signal } = {}) => respond(signal, () => toForests(forestList().filter((forest) => seesAll() || viewerForests.includes(forest.id)).map((forest) => ({ ...forest, stationCount: STATIONS.filter((station) => forestOf(station) === forest.id).length })))),
   listStations: ({ signal } = {}) => respond(signal, (scenario) => toStations(scenario === 'empty' ? [] : visible().map((station) => rawStation(station, scenario)))),
   getStation: (id, { signal } = {}) => respond(signal, (scenario) => toStation(rawStation(find(id), scenario))),
   getCameras: (id, { signal } = {}) => respond(signal, (scenario) => {
@@ -209,4 +228,133 @@ export const mockSource = {
     return toStream({ streamUrl: CLIP, tracks: CLIP_TRACKS });
   }),
   stopStream: () => Promise.resolve(null),
+
+  // ---- Changes. Each returns the changed record; the screens report them to the Audit Log. ----
+
+  // FR-DET-007/008: Confirm or Wrong Species, recorded against the detection.
+  reviewDetection: (id, detectionId, { action, species }, { signal } = {}) => change(signal, () => {
+    const station = find(id), item = rawDetections(station, 'normal').items.find((row) => row.id === detectionId);
+    if (!item) throw new StationDataError('not-found');
+    const review = action === 'confirm' ? { status: 'confirmed', species: item.species } : { status: 'corrected', species: String(species || '').trim() };
+    if (review.status === 'corrected' && (!review.species || review.species.toLowerCase() === item.species.toLowerCase())) throw new StationDataError('invalid', 'Choose a different species');
+    store().reviews[detectionId] = { ...review, by: viewerName, at: new Date().toISOString() };
+    save();
+    return toDetections({ todayCount: null, items: [{ ...item, review: store().reviews[detectionId] }] }).items[0];
+  }),
+
+  // Repairs (FR-DEV-017 to 030)
+  createRepair: (fields, { signal } = {}) => change(signal, () => {
+    const station = find(fields.stationId), now = new Date().toISOString();
+    const row = { id: `R-${String(store().nextRepair++).padStart(3, '0')}`, stationId: station.id, product: fields.product, hardware: fields.product === 'fence' ? 'fence-node' : 'camera-node',
+      unitId: fields.unitId || null, title: fields.title, severity: fields.severity, status: 'open', technician: null, notes: fields.notes || null, source: fields.source || 'manual', createdAt: now, createdBy: viewerName, updatedAt: now };
+    store().repairs.unshift(row); save();
+    return toRepair(withForest(row));
+  }),
+  updateRepair: (repairId, fields, { signal } = {}) => change(signal, () => {
+    const row = repairsInView().find((item) => item.id === repairId);
+    if (!row) throw new StationDataError('not-found');
+    Object.assign(row, fields, { updatedAt: new Date().toISOString() }); save();
+    return toRepair(withForest(row));
+  }),
+  // FR-DEV-013: Flag to Site makes an inspection request for the node.
+  flagNode: (id, nodeId, product, note, { signal } = {}) => change(signal, () => {
+    const station = find(id), now = new Date().toISOString();
+    if (store().repairs.some((row) => row.stationId === id && row.unitId === nodeId && row.source === 'flag' && row.status !== 'resolved')) throw new StationDataError('invalid', 'This node is already flagged');
+    const row = { id: `R-${String(store().nextRepair++).padStart(3, '0')}`, stationId: station.id, product, hardware: product === 'fence' ? 'fence-node' : 'camera-node', unitId: nodeId,
+      title: 'Field inspection requested', severity: 'medium', status: 'open', technician: null, notes: note || null, source: 'flag', createdAt: now, createdBy: viewerName, updatedAt: now };
+    store().repairs.unshift(row); save();
+    return toRepair(withForest(row));
+  }),
+
+  // Devices (FR-REG-001, 002)
+  listDevices: ({ signal } = {}) => respond(signal, (scenario) => {
+    const known = visible().flatMap((station) => [...rawCameras(station, scenario).map((_, i) => ({ id: `VN-${two(i)}`, product: 'vision' })), ...Array.from({ length: station.fenceNodes }, (_, i) => ({ id: `FN-${two(i)}`, product: 'fence' }))]
+      .map((node) => { const mark = store().devices[`${station.id}/${node.id}`]; return { ...node, key: `${station.id}/${node.id}`, stationId: station.id, forestId: forestOf(station), forestName: forestName(station), registry: mark?.registry || 'active', replacedBy: mark?.replacedBy || null, certificate: 'Issued', registeredAt: before(60 * 24 * 40) }; }));
+    const fresh = store().newDevices.filter((row) => visible().some((station) => station.id === row.stationId)).map((row) => { const station = STATIONS.find((item) => item.id === row.stationId);
+      return { ...row, key: `new/${row.id}`, forestId: row.forestId || null, forestName: row.forestId ? forestName(station) : null, registry: row.forestId ? 'active' : 'new', certificate: 'Issued' }; });
+    return toDevices([...fresh, ...known]);
+  }),
+  // A new node is placed in the forest of the station it connected through.
+  assignDevice: (key, { signal } = {}) => change(signal, () => {
+    const row = store().newDevices.find((item) => `new/${item.id}` === key);
+    if (!row) throw new StationDataError('not-found');
+    const station = find(row.stationId);
+    row.forestId = forestOf(station); save();
+    return { ...row, forestName: forestName(station) };
+  }),
+  setDevice: (key, registry, replacedBy, { signal } = {}) => change(signal, () => {
+    if (key.startsWith('new/')) {
+      const row = store().newDevices.find((item) => `new/${item.id}` === key);
+      if (!row) throw new StationDataError('not-found');
+      if (registry === 'removed') store().newDevices = store().newDevices.filter((item) => item !== row);
+      else throw new StationDataError('invalid', 'Place the new device in a forest first');
+    } else {
+      find(key.split('/')[0]);
+      if (registry === 'active') delete store().devices[key];
+      else store().devices[key] = { registry, replacedBy: replacedBy || null, at: new Date().toISOString() };
+      if (registry === 'replaced' && replacedBy) store().newDevices.push({ id: replacedBy, product: key.includes('/FN-') ? 'fence' : 'vision', stationId: key.split('/')[0], forestId: null, registeredAt: new Date().toISOString() });
+    }
+    save();
+    return { key, registry };
+  }),
+
+  // Forests (FR-FOR-001, FR-USR-020): the Executive Admin creates and edits them and moves stations between them.
+  createForest: ({ name, region }, { signal } = {}) => change(signal, () => {
+    if (!seesAll()) throw new StationDataError('forbidden');
+    const clean = String(name || '').trim();
+    if (!clean) throw new StationDataError('invalid', 'Enter a forest name');
+    if (forestList().some((forest) => forest.name.toLowerCase() === clean.toLowerCase())) throw new StationDataError('invalid', 'A forest with this name exists');
+    const forest = { id: `F-N${store().nextForest++}`, name: clean, region: String(region || '').trim() || null };
+    store().forests.push(forest); save();
+    return forest;
+  }),
+  updateForest: (forestId, { name, region }, { signal } = {}) => change(signal, () => {
+    if (!seesAll()) throw new StationDataError('forbidden');
+    const forest = forestList().find((item) => item.id === forestId), clean = String(name || '').trim();
+    if (!forest) throw new StationDataError('not-found');
+    if (!clean) throw new StationDataError('invalid', 'Enter a forest name');
+    if (forestList().some((item) => item !== forest && item.name.toLowerCase() === clean.toLowerCase())) throw new StationDataError('invalid', 'A forest with this name exists');
+    Object.assign(forest, { name: clean, region: String(region || '').trim() || null }); save();
+    return forest;
+  }),
+  moveStation: (stationId, forestId, { signal } = {}) => change(signal, () => {
+    if (!seesAll()) throw new StationDataError('forbidden');
+    const station = find(stationId);
+    if (!forestList().some((forest) => forest.id === forestId)) throw new StationDataError('not-found');
+    if (forestId === station.forestId) delete store().stationForest[stationId]; else store().stationForest[stationId] = forestId;
+    save();
+    return toStation(rawStation(station, 'normal'));
+  }),
+
+  // Site settings (FR-SET-013 to 020). A change waits for the station; an offline station queues it.
+  getSiteSettings: (id, { signal } = {}) => respond(signal, (scenario) => toSiteSettings(settle(find(id), scenario))),
+  saveSiteSettings: (id, values, { signal } = {}) => change(signal, (scenario) => {
+    const station = find(id), entry = store().siteSettings[id] || { values: {} };
+    const pending = { ...values };
+    store().siteSettings[id] = { ...entry, pending, status: isOffline(station, scenario) ? 'queued' : 'pending', message: null, requestedAt: Date.now(), updatedAt: new Date().toISOString(), updatedBy: viewerName };
+    save();
+    return toSiteSettings(store().siteSettings[id]);
+  }),
 };
+
+const APPLY_MS = 2500;
+/** A pending change applies after a moment; above 9.5 kV the sample station cannot reach the power, so it fails. */
+function settle(station, scenario) {
+  const entry = store().siteSettings[station.id];
+  if (!entry) return { values: {}, status: 'applied' };
+  if (entry.status === 'queued' && !isOffline(station, scenario)) Object.assign(entry, { status: 'pending', requestedAt: Date.now() });
+  if (entry.status === 'pending' && isOffline(station, scenario)) entry.status = 'queued';
+  if (entry.status === 'pending' && Date.now() - entry.requestedAt >= APPLY_MS) {
+    if (Number(entry.pending?.fenceTargetKv) > 9.5) Object.assign(entry, { status: 'failed', message: 'The station could not reach the requested fence power, so nothing was changed.', pending: null });
+    else Object.assign(entry, { status: 'applied', values: { ...entry.values, ...entry.pending }, pending: null });
+    save();
+  }
+  return entry;
+}
+
+async function change(signal, apply) {
+  const scenario = currentScenario();
+  await wait(250 + Math.random() * 250, signal);
+  if (scenario === 'down') throw new StationDataError('network');
+  return apply(scenario);
+}

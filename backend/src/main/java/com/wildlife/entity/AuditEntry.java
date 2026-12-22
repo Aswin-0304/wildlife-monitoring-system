@@ -46,6 +46,10 @@ public class AuditEntry {
     @Column(nullable = false, length = 16, updatable = false)
     private String result = "SUCCESS";
 
+    /** Forests the entry belongs to, comma separated, for forest-scoped reading (FR-AUD-011). Empty: company-wide. */
+    @Column(name = "forests", length = 400, updatable = false)
+    private String forests;
+
     // Set by the retention job when automatic archiving is on (SRS FR-RET-001, FR-SET-006); archived entries are kept but not listed.
     @Column(name = "archived")
     private Boolean archived;

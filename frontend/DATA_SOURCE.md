@@ -34,6 +34,15 @@ The screens do not change when you switch.
    | Fence power, wire break, sectors, wire position | `GET /stations/{id}/fence` |
    | Start live video | `POST /stations/{id}/cameras/{cameraId}/stream` |
    | Stop live video | `DELETE /stations/{id}/cameras/{cameraId}/stream` |
+   | Confirm or correct a detection | `POST /stations/{id}/detections/{detectionId}/review` |
+   | Open or update a repair | `POST /repairs`, `PATCH /repairs/{repairId}` |
+   | Flag a node to site | `POST /stations/{id}/nodes/{nodeId}/flag` |
+   | Devices (new, in service, blocked, removed, replaced) | `GET /devices` |
+   | Place a new device in its forest | `POST /devices/{key}/assign` |
+   | Block, unblock, remove or replace a device | `PATCH /devices/{key}` |
+   | Create or edit a forest | `POST /forests`, `PATCH /forests/{forestId}` |
+   | Move a base station to another forest | `PATCH /stations/{id}` |
+   | Site settings and their delivery state (pending, applied, failed, queued) | `GET` / `PUT /stations/{id}/settings` |
 
 3. **Match the field names** in `src/services/stations/mappers.js`. The expected shapes are listed at the top of the file. If the provider sends `camera_label` instead of `name`, change only the `raw` side:
 

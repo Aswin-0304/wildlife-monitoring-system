@@ -79,7 +79,25 @@ export const authApi = {
     method: 'POST', body: JSON.stringify({ identifier, password, rememberMe }), timeoutMs: WAKE_TIMEOUT_MS,
   }),
   logout: () => request('/api/auth/logout', { method: 'POST', timeoutMs: 8000 }),
+  // FR-USR-006: asks the person's administrator for a new password. The answer is the same for any name.
+  passwordReset: (identifier) => request('/api/auth/password-reset', { method: 'POST', body: JSON.stringify({ identifier }), timeoutMs: WAKE_TIMEOUT_MS }),
 };
+
+/** The Audit Log (SRS FR-AUD). The server scopes what each role reads and checks every reported action. */
+export const auditApi = {
+  list: ({ q = '', action = '', forest = '', from = '', to = '', page = 0, size = 25 } = {}) => {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (q) params.set('q', q);
+    if (action) params.set('action', action);
+    if (forest) params.set('forest', forest);
+    if (from) params.set('from', new Date(`${from}T00:00:00`).toISOString());
+    if (to) params.set('to', new Date(new Date(`${to}T00:00:00`).getTime() + 86400000).toISOString());
+    return request(`/api/audit?${params}`);
+  },
+  record: (entry) => request('/api/audit/activity', { method: 'POST', body: JSON.stringify(entry) }),
+};
+/** Records an operational action; a failure to record never undoes or blocks the action itself. */
+export const recordActivity = (entry) => auditApi.record(entry).catch(() => null);
 
 /** Accounts. The server decides what each role may see and change (SRS section 2.2); these only send the request. */
 export const usersApi = {
@@ -107,7 +125,6 @@ export const api = {
     if (to) params.set('to', to);
     return request(`/api/detections?${params.toString()}`);
   },
-  addDetection: (detection) => request('/api/detections', { method: 'POST', body: JSON.stringify(detection) }),
   updateDetection: (id, detection) => request(`/api/detections/${id}`, { method: 'PUT', body: JSON.stringify(detection) }),
   deleteDetection: (id) => request(`/api/detections/${id}`, { method: 'DELETE' }),
   alerts: () => request('/api/alerts'),

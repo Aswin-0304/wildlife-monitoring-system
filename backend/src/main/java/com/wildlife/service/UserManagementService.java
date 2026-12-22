@@ -119,6 +119,7 @@ public class UserManagementService {
         if (StringUtils.hasText(request.password())) {
             account.setPasswordHash(passwordEncoder.encode(password(request.password(), true)));
             account.endAllSessions();
+            account.setPasswordResetRequestedAt(null);
             changes.add("set a new password");
         }
         if (request.forests() != null) {
@@ -271,7 +272,8 @@ public class UserManagementService {
         boolean editable = canEdit(actor, target);
         return new UserView(target.getId(), target.getUsername(), target.getFullName(), target.getEmail(), target.getPhone(), target.getRole().name(),
                 target.isEnabled() ? "ACTIVE" : "INACTIVE", sorted(target.getForests()), names(target.getPermissions()), target.getLastSignInAt(), target.getCreatedAt(),
-                editable, editable && canDelete(actor, target), actor.getRole() == FOREST_ADMIN && target.getRole() == FOREST_ADMIN);
+                editable, editable && canDelete(actor, target), actor.getRole() == FOREST_ADMIN && target.getRole() == FOREST_ADMIN,
+                editable ? target.getPasswordResetRequestedAt() : null);
     }
 
     private void record(UserAccount actor, String action, UserAccount target, String details, String reason) {
@@ -283,6 +285,7 @@ public class UserManagementService {
         entry.setTarget(target.getUsername());
         entry.setTargetRole(target.getRole().name());
         entry.setDetails(details.length() > 1000 ? details.substring(0, 1000) : details);
+        entry.setForests(target.getForests().isEmpty() ? null : String.join(",", sorted(target.getForests())));
         String comment = trim(reason);
         entry.setMakerComment(comment == null ? null : comment.length() > 500 ? comment.substring(0, 500) : comment);
         audit.save(entry);
@@ -322,7 +325,7 @@ public class UserManagementService {
 
     public record UserView(Long id, String username, String fullName, String email, String phone, String role, String status,
                            List<String> forests, List<String> permissions, Instant lastSignInAt, Instant createdAt,
-                           boolean canEdit, boolean canDelete, boolean canAssignForests) { }
+                           boolean canEdit, boolean canDelete, boolean canAssignForests, Instant passwordResetRequestedAt) { }
 
     /** The list plus what the caller may do: roles it can create, forests it can hand out (null = any), and so on. */
     public record Directory(List<UserView> users, List<String> creatableRoles, List<String> assignableForests,

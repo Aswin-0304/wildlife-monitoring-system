@@ -488,12 +488,11 @@ a.bs-stat{transition:border-color .15s,transform .15s}a.bs-stat:hover{border-col
 .bs-tile-buttons{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .bs-ticker ol{list-style:none;margin:0;padding:0 8px 10px;max-height:min(70vh,760px);overflow:auto}
 .bs-ticker li+li{border-top:1px solid var(--line)}
-.bs-ticker button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 8px;border-radius:8px;text-align:left;color:inherit}
-.bs-ticker button:hover{background:var(--raised)}
-.bs-ticker .bs-thumb{width:64px;height:44px}
-.bs-ticker button>span:nth-of-type(2){flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
-.bs-ticker button>span:nth-of-type(2) small{color:var(--soft);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bs-ticker button>span:nth-of-type(3){display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:12.5px;color:var(--soft)}
+.bs-ticker li{padding:9px 8px}
+.bs-ticker-row{display:flex;align-items:center;gap:10px}
+.bs-ticker-row>span:nth-of-type(2){flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.bs-ticker-row>span:nth-of-type(2) small{color:var(--soft);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bs-ticker-row>span:nth-of-type(3){display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:12.5px;color:var(--soft)}
 .bs-ticker em{font-style:normal;font-weight:700;color:var(--text);font-size:14px}
 @media(max-width:700px){.bs-watch .bs-cameras.bs-wall:is(.is-4,.is-9,.is-12){grid-template-columns:repeat(2,minmax(0,1fr))}.bs-wall-actions{margin-left:0}}
 
@@ -504,3 +503,55 @@ a.bs-stat{transition:border-color .15s,transform .15s}a.bs-stat:hover{border-col
   .bs-body,.bs-main{padding:0;margin:0}
   .bs-panel,.bs-stat{break-inside:avoid;box-shadow:none}
 }
+
+/* Detection review in the live list (FR-DET-006 to 009) */
+.bs-ticker-actions{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 0 74px}
+.bs-ticker-actions:empty{display:none}
+.bs-review{margin:5px 0 0 74px;font-size:12.5px;font-weight:600}.bs-review.is-confirmed{color:var(--ok)}.bs-review.is-corrected{color:var(--info)}
+.bs-ticker-fix{display:flex;flex-wrap:wrap;align-items:end;gap:6px;margin:8px 0 0 74px}
+.bs-ticker-fix label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600}
+.bs-app .bs-ticker-fix select,.bs-app .bs-inline-form input,.bs-app .bs-forest-admin select,.bs-app .bs-unit input{height:32px;padding:0 8px;border:1px solid var(--border-strong);border-radius:8px;background:var(--field);color:var(--text);font:400 13px/1 var(--body)}
+.bs-ticker .bs-feedback{margin:6px 0 0 74px}
+.bs-cameras.has-focus .bs-tile.is-focused{grid-column:1/-1;order:-1;height:auto;aspect-ratio:16/9}
+
+/* Flag to site, blocked devices (FR-DEV-013, FR-REG-002) */
+.bs-flag-site{display:inline-flex;flex-direction:column;align-items:flex-start;gap:4px}.bs-flag-site small{font-size:12px}
+.bs-node-cards .bs-flag-site{margin-top:4px}
+.bs-fence-nodes li>i{padding:3px 9px;border:1px solid;border-radius:11px;font:600 12px/1 var(--head);font-style:normal}
+
+/* Events & history, Audit log (FR-DSH-008 to 011, FR-HIS-001, FR-AUD) */
+.bs-app .bs-history-filters{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));align-items:end}
+.bs-chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 14px}
+.bs-history{list-style:none;margin:0;padding:0 16px 8px}
+.bs-history li{display:flex;align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--line)}
+.bs-history li>div{flex:1;display:grid;gap:3px;min-width:0}.bs-history li>div .bs-badge{justify-self:start}
+.bs-history li>div b{font:600 14.5px/1.3 var(--head)}.bs-history li>div small{color:var(--soft);font-size:13px}
+.bs-history time{color:var(--soft);font-size:13px;white-space:nowrap}
+.bs-history .bs-thumb{width:72px;height:50px}
+.bs-history-icon{display:grid;place-items:center;width:72px;height:50px;flex:none;border-radius:8px;background:color-mix(in srgb,currentColor 12%,transparent)}
+.bs-history-pager{display:flex;align-items:center;justify-content:center;gap:12px;padding:8px 16px 16px}
+.bs-audit td{vertical-align:top}.bs-audit td small{display:block;color:var(--soft);font-size:12.5px}
+.bs-audit-details{max-width:360px;white-space:normal}
+
+/* Devices, forests, repairs, site settings */
+.bs-inline-form{display:flex;flex-wrap:wrap;align-items:end;gap:6px;margin-top:8px}
+.bs-inline-form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600}
+.bs-forest-admin{list-style:none;margin:0;padding:0 16px 16px;display:grid;gap:12px}
+.bs-forest-admin>li{padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--raised)}
+.bs-forest-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.bs-forest-head span{display:grid}.bs-forest-head small{color:var(--soft);font-size:12.5px}
+.bs-forest-admin ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.bs-forest-admin ul li{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13.5px}.bs-forest-admin ul li small{margin-left:8px;color:var(--soft)}
+.bs-app .bs-repairs>li.is-open{background:color-mix(in srgb,var(--primary) 5%,transparent)}
+.bs-repairs>li>span:last-child{gap:6px}
+.bs-repair-edit{grid-column:1/-1;padding:12px 0 4px}
+.bs-form .is-wide{grid-column:1/-1}
+.bs-app .bs-form textarea{width:100%;padding:8px 12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--field);color:var(--text);font:400 14px/1.4 var(--body)}
+.bs-form label small{display:block;margin-top:4px;font-size:12px}
+.bs-settings-note{margin:0;padding:0 16px 14px;color:var(--soft);font-size:13.5px}
+.bs-settings-body .bs-settings-note{padding:0}
+.bs-site-field{display:grid;gap:4px}.bs-site-field>small{font-size:12.5px}
+.bs-unit{display:flex;align-items:center;gap:8px}.bs-unit i{font-style:normal;color:var(--soft);font-size:13px}
+.bs-app .bs-settings-body .bs-unit input{height:40px;max-width:160px}
+.bs-banner.is-warn{border-color:color-mix(in srgb,var(--warn) 45%,var(--line));background:linear-gradient(90deg,color-mix(in srgb,var(--warn) 10%,var(--panel)),var(--panel));margin-bottom:16px}.bs-banner.is-warn>svg{color:var(--warn)}
+.bs-chip-x{margin-left:4px;padding:0 4px;border:0;background:none;color:var(--soft);font-size:14px;line-height:1;cursor:pointer;border-radius:50%}.bs-chip-x:hover{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.bs-user-list small[data-reset]{display:block;font-weight:600}

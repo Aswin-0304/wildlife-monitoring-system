@@ -120,7 +120,7 @@ public class SecurityConfig {
     // Endpoints that must keep working with an expired, revoked or old-key auth cookie (for example after a backend
     // restart). The resource server rejects any invalid token with 401 even on permitAll routes, so tokens are not
     // read here: a stale cookie could otherwise block signing in, fetching a CSRF token, and clearing the cookie.
-    private static final Set<String> TOKENLESS_AUTH_PATHS = Set.of("/api/auth/csrf", "/api/auth/login", "/api/auth/logout");
+    private static final Set<String> TOKENLESS_AUTH_PATHS = Set.of("/api/auth/csrf", "/api/auth/login", "/api/auth/logout", "/api/auth/password-reset");
 
     @Bean
     BearerTokenResolver bearerTokenResolver() {
@@ -175,12 +175,14 @@ public class SecurityConfig {
                         }))
                 .authorizeHttpRequests(authorize -> authorize
                         // Logout must always be able to clear the cookie (CSRF still applies); it revokes the token itself.
-                        .requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/auth/logout").permitAll()
+                        .requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/auth/logout", "/api/auth/password-reset").permitAll()
                         // Every role, including the Super Admin, signs in and manages the accounts below it.
                         .requestMatchers("/api/auth/me", "/api/users", "/api/users/**").authenticated()
                         // Names, formats and the idle timeout every screen needs; the full Admin Settings are Executive Admin only (FR-SET-012).
                         .requestMatchers("/api/settings/workspace").authenticated()
                         .requestMatchers("/api/settings", "/api/settings/**").hasRole("EXECUTIVE_ADMIN")
+                        // The Audit Log: the Super Admin reads Executive Admin account events only; the service scopes every role (FR-AUD-010, 011).
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/audit").hasAnyRole("SUPER_ADMIN", "EXECUTIVE_ADMIN", "FOREST_ADMIN")
                         // Forest data and video: never the Super Admin (SRS FR-USR-009).
                         .requestMatchers("/api/**").hasAnyRole("EXECUTIVE_ADMIN", "FOREST_ADMIN", "RANGER")
                         .anyRequest().permitAll())

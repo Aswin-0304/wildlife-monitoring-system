@@ -68,6 +68,10 @@ public class UserAccount {
     @Column(name = "locked_until")
     private Instant lockedUntil;
 
+    /** Set when the person asks for a new password on the sign-in page (FR-USR-006); cleared when an admin sets one. */
+    @Column(name = "password_reset_requested_at")
+    private Instant passwordResetRequestedAt;
+
     public int currentFailedSignIns() { return failedSignIns == null ? 0 : failedSignIns; }
 
     public int currentSessionVersion() { return sessionVersion == null ? 0 : sessionVersion; }

@@ -2,11 +2,14 @@ import { formatDateTime } from '../settings/workspace.js';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useWorkspaceReady } from '../auth/entry.jsx';
-import { can } from '../auth/roles.js';
+import { allowed, can } from '../auth/roles.js';
+import { recordActivity } from '../api.js';
+import SiteSettings from '../components/station/SiteSettings.jsx';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
 import Icon from '../components/station/Icon.jsx';
 import LiveMap from '../components/station/LiveMap.jsx';
-import { CameraTile, recentByCamera, useStreams } from '../components/station/live.jsx';
+import { CameraTile, Ticker, recentByCamera, useStreams } from '../components/station/live.jsx';
+import { explain } from '../services/stations/errors.js';
 import { AlertRows, EmptyState, ErrorState, Flag, LoadingRows, PageHead, Resource, Signal, Stat, StationStatus, Status, ago, clock, newestAlerts, productsLabel, uptime, useNow, useScope } from '../components/station/parts.jsx';
 import { useResource } from '../hooks/useResource.js';
 import { POLL_MS, setViewer, stationSource, usingMockData } from '../services/stations/index.js';
@@ -17,7 +20,7 @@ const CAMERAS_SHOWN = 4, ROWS_SHOWN = 4;
 const OPTIMAL_KV = 7;             // FR-FEN-003: optimal above, not at, 7.0 kV
 
 // Pages of one station: /stations/:id/cameras and so on. The last value is the product the station must have.
-const PAGES = { cameras: ['Cameras', 'camera', 'vision'], live: ['Live video', 'play', 'vision'], detections: ['Detections', 'paw', 'vision'], fence: ['Electric fence', 'fence', 'fence'], alerts: ['Alerts', 'alert', null] };
+const PAGES = { cameras: ['Cameras', 'camera', 'vision'], live: ['Live video', 'play', 'vision'], detections: ['Detections', 'paw', 'vision'], fence: ['Electric fence', 'fence', 'fence'], alerts: ['Alerts', 'alert', null], settings: ['Site settings', 'settings', null] };
 
 /** "/" is the company dashboard for an Executive Admin and the first assigned station for everyone else. */
 export default function Dashboard({ user, onLogout, forests = false }) {
@@ -70,8 +73,11 @@ function StationDashboard({ id, section, scope, home, user, onLogout }) {
   const fence = load('fence', hasFence, (options) => stationSource.getFence(id, options));
   const fenceNodes = load('fence-nodes', hasFence, (options) => stationSource.getNodes(id, 'fence', options));
   const alerts = load('alerts', products.length > 0, (options) => stationSource.getAlerts(id, options));
+  const site = load('site', products.length > 0, (options) => stationSource.getSiteSettings(id, options));
   const offline = info?.status === 'offline';
-  const streams = useStreams(id, offline);
+  const streams = useStreams(id, offline, { forestOf: () => info?.forestId, timeoutOf: () => site.data?.values.streamTimeoutMinutes });
+  const [focus, setFocus] = useState(null);
+  const focusCamera = (cameraId) => { setFocus((old) => (old === cameraId ? null : cameraId)); streams.keep(cameraId); };
   // The first screen is ready when every panel has its data or its error.
   const panels = [hasVision && cameras, hasVision && detections, hasVision && visionNodes, hasFence && fence, hasFence && fenceNodes, products.length > 0 && alerts].filter(Boolean);
   useWorkspaceReady(info ? panels.every((panel) => panel.data || panel.error) : Boolean(station.error), !station.error && panels.every((panel) => !panel.error));
@@ -87,13 +93,14 @@ function StationDashboard({ id, section, scope, home, user, onLogout }) {
   ];
   const available = products.length ? Object.keys(PAGES).filter((key) => !PAGES[key][2] || products.includes(PAGES[key][2])) : [];
   const crumbs = [['All base stations', link('/stations')], [info?.forestName || (info ? 'Forest not available' : null)], [info?.id || id, section ? open() : null], section && PAGES[section] && [PAGES[section][0]]].filter((crumb) => crumb && crumb[0]);
-  const shell = { user, onLogout, page: section || 'overview', station: info ? { id: info.id, products } : null, stationHome: home, products, alerts: products.length ? shownAlerts : null, searchItems, crumbs, jumps: products.length && !section ? ['nodes', 'map', 'system'] : [] };
+  const shell = { user, onLogout, page: section === 'settings' ? 'settings-site' : section || 'overview', station: info ? { id: info.id, products } : null, stationHome: home, products, alerts: products.length ? shownAlerts : null, searchItems, crumbs, jumps: products.length && !section ? ['nodes', 'map', 'system'] : [] };
 
   if (!info) return <ConsoleShell {...shell}><PageHead title={station.loading ? 'Base station' : 'Base station not available'}/><section className="bs-panel bs-page-state">
     {station.loading ? <LoadingRows rows={6}/> : <ErrorState error={station.error} title={station.error?.kind === 'not-found' ? `Base station ${id} was not found` : undefined} onRetry={station.retry}><Link className="bs-button" to={link('/stations')}>All base stations</Link></ErrorState>}
   </section></ConsoleShell>;
 
-  if (section && !available.includes(section)) return <Navigate to={open()} replace/>;
+  if (section && (!available.includes(section) || (section === 'settings' && !allowed(user, 'site-settings')))) return <Navigate to={open()} replace/>;
+  const nodeActions = { canFlag: allowed(user, 'flag'), station: info, onChanged: () => { visionNodes.retry(); fenceNodes.retry(); } };
   const { system } = info, [network, networkTone, networkLine] = NETWORK[system.network] || [];
   const markers = [
     { id: 'station', type: 'station', title: info.name || info.id, status: { online: 'Online', offline: 'Offline', unknown: 'Status unknown' }[info.status], tone: { online: 'ok', offline: 'bad', unknown: 'muted' }[info.status], location: info.location },
@@ -127,10 +134,12 @@ function StationDashboard({ id, section, scope, home, user, onLogout }) {
     {station.error && <div className="bs-stale" role="status">{describeError(station.error).title}. Station details may be out of date. <button type="button" onClick={station.retry}>Try again</button></div>}
 
     {!products.length ? <section className="bs-panel bs-page-state"><EmptyState title="No products on this base station" hint="It has neither Zovive Vision nor Zovive Fence, so there is nothing to show."/></section>
-    : section === 'cameras' ? <><Cameras resource={cameras} streams={streams} offline={offline} latest={latest} full/><VisionNodes resource={visionNodes}/></>
-    : section === 'live' ? <div className="bs-watch"><Cameras resource={cameras} streams={streams} offline={offline} latest={latest} full/><Detections resource={detections} full/></div>
+    : section === 'cameras' ? <><Cameras resource={cameras} streams={streams} offline={offline} latest={latest} full/><VisionNodes resource={visionNodes} {...nodeActions}/></>
+    : section === 'live' ? <div className="bs-watch"><Cameras resource={cameras} streams={streams} offline={offline} latest={latest} full focus={focus} onFocus={focusCamera}/>
+      <Ticker rows={detections.data?.items.map((item) => ({ ...item, stationId: info.id }))} resource={detections} canVerify={allowed(user, 'verify')} forestOf={() => info.forestId} onFocus={(item) => item.cameraId && focusCamera(item.cameraId)}/></div>
+    : section === 'settings' ? <SiteSettings station={info} resource={site} user={user}/>
     : section === 'detections' ? <Detections resource={detections} full/>
-    : section === 'fence' ? <><Fence fence={fence} nodes={fenceNodes}/><LiveMap title="Fence map" markers={markers.filter((row) => row.type !== 'camera')} {...wire}/></>
+    : section === 'fence' ? <><Fence fence={fence} nodes={fenceNodes} {...nodeActions}/><LiveMap title="Fence map" markers={markers.filter((row) => row.type !== 'camera')} {...wire}/></>
     : section === 'alerts' ? <ActiveAlerts resource={shownAlerts}/> : <>
       <div className="bs-stats">
         {showVision && <Stat to={open('cameras')} art="cameras" resource={cameras} label="Cameras" value={(rows) => rows.length} tone={(rows) => (rows.every((row) => row.status === 'online') ? 'ok' : 'warn')}
@@ -152,7 +161,8 @@ function StationDashboard({ id, section, scope, home, user, onLogout }) {
       {showVision && <div className="bs-grid-2"><ActiveAlerts resource={shownAlerts}/>{showFence ? <Fence fence={fence}/> : health}</div>}
       {(!showVision || showFence) && health}
     </>}
-    {section !== 'alerts' && <AlertPopup rows={shownAlerts.data} review={open('alerts')}/>}
+    {/* FR-SET-020 / FR-ALR-005: the pop-up is the site's on-screen alert channel and follows its switch. */}
+    {section !== 'alerts' && site.data?.values.onScreenAlerts !== false && <AlertPopup rows={shownAlerts.data} review={open('alerts')}/>}
   </ConsoleShell>;
 }
 
@@ -172,7 +182,7 @@ function AlertPopup({ rows, review }) {
     <button type="button" className="bs-icon-button" aria-label="Close" onClick={() => setClosed([...closed, alert.id])}><Icon name="close"/></button></div>;
 }
 
-function Cameras({ resource, streams, offline, latest, full = false }) {
+function Cameras({ resource, streams, offline, latest, full = false, focus = null, onFocus }) {
   const [all, setAll] = useState(false);
   const rows = resource.data || [], shown = all || full ? rows : rows.slice(0, CAMERAS_SHOWN);
   const canStart = offline ? [] : shown.filter((camera) => camera.status === 'online' && !streams.state[camera.id]?.url && !streams.state[camera.id]?.busy);
@@ -181,7 +191,7 @@ function Cameras({ resource, streams, offline, latest, full = false }) {
     {rows.length > 0 && <div className="bs-head-actions">{!full && rows.length > CAMERAS_SHOWN && <button type="button" className="bs-button" onClick={() => setAll(!all)}>{all ? 'Show less' : `+${rows.length - CAMERAS_SHOWN} more`}</button>}
       {live.length > 1 && <button type="button" className="bs-button" onClick={() => live.forEach((camera) => streams.stop(camera.id))}><Icon name="stop" size={18}/>Stop all</button>}
       <button type="button" className="bs-button is-primary" disabled={!canStart.length} title="Start every online camera shown below" onClick={() => canStart.forEach((camera) => streams.start(camera))}><Icon name="play" size={18}/>Go live all</button></div>}</div>
-    <Resource resource={resource} what="Cameras" rows={4} empty={{ title: 'No cameras yet', hint: 'Cameras connected to this base station will appear here.' }}>{() => <div className={`bs-cameras ${full ? 'is-full' : ''}`}>{shown.map((camera) => <CameraTile key={camera.id} camera={camera} stream={streams.state[camera.id]} streams={streams} offline={offline} detection={latest[camera.id]}/>)}</div>}</Resource>
+    <Resource resource={resource} what="Cameras" rows={4} empty={{ title: 'No cameras yet', hint: 'Cameras connected to this base station will appear here.' }}>{() => <div className={`bs-cameras ${full ? 'is-full' : ''} ${focus && shown.some((camera) => camera.id === focus) ? 'has-focus' : ''}`}>{shown.map((camera) => <CameraTile key={camera.id} camera={camera} stream={streams.state[camera.id]} streams={streams} offline={offline} detection={latest[camera.id]} focused={focus === camera.id} onFocus={onFocus}/>)}</div>}</Resource>
   </section>;
 }
 
@@ -222,7 +232,7 @@ function NodeHealth({ vision, fence, power, open }) {
   </div></section>;
 }
 
-function Fence({ fence, nodes }) {
+function Fence({ fence, nodes, canFlag, station, onChanged }) {
   return <section className="bs-panel" id="fence"><div className="bs-panel-head"><h2>Electric fence</h2></div>
     <Resource resource={fence} what="Fence readings" isEmpty={(data) => data.outgoingKv === null && data.returnKv === null && !data.sectors.length} empty={{ title: 'No fence readings yet', hint: 'Power and sector status will appear here.' }}>{(data) => <>
       {data.breakDistanceM !== null && <div className="bs-banner" role="alert"><Icon name="alert" size={26}/><div><b>The fence wire is cut</b><span>{Math.round(data.breakDistanceM).toLocaleString()} m from the base station</span></div></div>}
@@ -232,21 +242,40 @@ function Fence({ fence, nodes }) {
         {data.sectors.map((row) => { const [label, tone] = SECTOR_STATUS[row.status]; return <div key={row.id} className={`is-sector is-${tone}`}><span>{row.name || row.id}</span><Status tone={tone}>{label}</Status></div>; })}
       </div></>}</Resource>
     {nodes && <><h3 className="bs-kicker bs-subhead">Fence nodes</h3>
-      <Resource resource={nodes} what="Fence nodes" empty={{ title: 'No fence nodes yet', hint: 'Fence nodes will appear here.' }}>{(rows) => <ul className="bs-fence-nodes">{rows.map((node) => { const [label, tone] = NODE_STATUS[node.status]; return <li key={node.id}><span><b>{node.id}</b><small>{ago(node.lastHeartbeatAt) ? `Last heard from ${ago(node.lastHeartbeatAt)}` : 'Last contact not available'}</small></span><Status tone={tone}>{label}</Status></li>; })}</ul>}</Resource></>}
+      <Resource resource={nodes} what="Fence nodes" empty={{ title: 'No fence nodes yet', hint: 'Fence nodes will appear here.' }}>{(rows) => <ul className="bs-fence-nodes">{rows.map((node) => { const [label, tone] = NODE_STATUS[node.status]; return <li key={node.id}><span><b>{node.id}</b><small>{ago(node.lastHeartbeatAt) ? `Last heard from ${ago(node.lastHeartbeatAt)}` : 'Last contact not available'}</small></span><NodeMarks node={node}/><Status tone={tone}>{label}</Status>{canFlag && <FlagToSite node={node} station={station} onChanged={onChanged}/>}</li>; })}</ul>}</Resource></>}
   </section>;
 }
 
-function VisionNodes({ resource }) {
+function VisionNodes({ resource, canFlag, station, onChanged }) {
   return <section className="bs-panel" id="vision-nodes"><div className="bs-panel-head"><h2>Camera nodes</h2></div>
     <Resource resource={resource} what="Camera nodes" empty={{ title: 'No camera nodes yet', hint: 'Camera nodes will appear here.' }}>{(rows) => <div className="bs-node-cards">{rows.map((node) => {
       const low = node.batteryPercent !== null && node.batteryPercent <= LOW_BATTERY, failed = node.parts.camera === 'failed';
       const flags = [node.status === 'not-responding' && ['Not responding', 'bad'], failed && ['Camera failed', 'bad'], low && ['Battery low', 'warn'], node.status === 'weak-signal' && ['Weak signal', 'warn']].filter(Boolean);
       return <article key={node.id} className={flags.length ? `is-${flags[0][1]}` : ''}>
-        <header><b>{node.id}</b><span>{flags.map(([label, tone]) => <i key={label} className={`is-${tone}`}>{label}</i>)}</span></header>
+        <header><b>{node.id}</b><span>{flags.map(([label, tone]) => <i key={label} className={`is-${tone}`}>{label}</i>)}<NodeMarks node={node}/></span></header>
         <dl>{[['camera', 'Camera'], ['computer', 'Computer'], ['antenna', 'Antenna'], ['power', 'Solar and battery']].map(([part, name]) => { const [label, tone] = PART_STATUS[node.parts[part]]; return <div key={part}><dt>{name}</dt><dd><Status tone={tone}>{label}</Status></dd></div>; })}</dl>
         <footer><span className={low ? 'is-warn' : ''}><Icon name="battery" size={18}/>{node.batteryPercent === null ? 'Battery not available' : `${node.batteryPercent}%`}</span><span><Icon name="sun" size={16}/>{node.charging === null ? 'Not available' : node.charging ? 'Charging' : 'Not charging'}</span><Signal level={node.signal} named/></footer>
+        {canFlag && <FlagToSite node={node} station={station} onChanged={onChanged}/>}
       </article>; })}</div>}</Resource>
   </section>;
+}
+
+const NodeMarks = ({ node }) => <>{node.registry === 'blocked' && <i className="is-bad">Blocked</i>}{node.flagged && <i className="is-info">Flagged to site</i>}</>;
+
+/** FR-DEV-013: asks for a field inspection of the node; it appears in Repairs. */
+function FlagToSite({ node, station, onChanged }) {
+  const [busy, setBusy] = useState(false), [note, setNote] = useState(null);
+  if (node.flagged) return null;
+  const flag = async () => {
+    setBusy(true); setNote(null);
+    try {
+      const repair = await stationSource.flagNode(station.id, node.id, node.product, null);
+      recordActivity({ action: 'NODE_FLAGGED', forest: station.forestId, target: `${station.id}/${node.id}`, details: `Flagged ${node.id} at ${station.id} for a field inspection (repair ${repair.id})` });
+      onChanged();
+    } catch (error) { setNote(explain(error)); }
+    finally { setBusy(false); }
+  };
+  return <span className="bs-flag-site"><button type="button" className="bs-button is-small" disabled={busy} onClick={flag}><Icon name="wrench" size={14}/>{busy ? 'Flagging…' : 'Flag to site'}</button>{note && <small className="is-bad" role="alert">{note}</small>}</span>;
 }
 
 /** FR-DSH-024 to 027: station computer, fence, cameras and network. */
