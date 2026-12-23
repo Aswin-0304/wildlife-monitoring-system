@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { usersApi } from '../api.js';
+import { settingsApi, usersApi } from '../api.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useWorkspaceReady } from '../auth/entry.jsx';
 import { can, roleLabel, ROLE_ORDER } from '../auth/roles.js';
@@ -8,7 +8,7 @@ import Icon from '../components/station/Icon.jsx';
 import { PageHead, ago, useScope } from '../components/station/parts.jsx';
 import { RecordStatus } from '../components/station/records.jsx';
 import { useResource } from '../hooks/useResource.js';
-import { formatDateTime } from '../settings/workspace.js';
+import { formatDateTime, setWorkspace, useWorkspace, workspace } from '../settings/workspace.js';
 import { setViewer, stationSource } from '../services/stations/index.js';
 
 // SRS FR-USR-019 and the "Granted" cells of the section 2.2 matrix.
@@ -18,11 +18,11 @@ const PERMISSIONS = [
   ['MANAGE_REPAIRS', 'Create and update repairs'],
   ['SITE_SETTINGS', 'Change site settings'],
 ];
-const WHAT_ROLE_DOES = {
-  EXECUTIVE_ADMIN: 'Controls every forest, station and setting, and the Forest Admin and Ranger accounts.',
-  FOREST_ADMIN: 'Runs the forests you choose below and the Rangers in them.',
+const whatRoleDoes = (role) => ({
+  EXECUTIVE_ADMIN: `Controls every forest, station and setting, and the ${roleLabel('FOREST_ADMIN')} and ${roleLabel('RANGER')} accounts.`,
+  FOREST_ADMIN: `Runs the forests you choose below and their ${roleLabel('RANGER')} accounts.`,
   RANGER: 'Monitors the forests you choose below. Can do more only where you grant it.',
-};
+})[role];
 const BLANK = { username: '', fullName: '', email: '', phone: '', role: '', password: '', forests: [], permissions: [], reason: '' };
 const when = (iso) => formatDateTime(iso);
 
@@ -41,7 +41,9 @@ export default function Users({ user, onLogout }) {
 
   const [filters, setFilters] = useState({ q: '', role: '', status: '', forest: '' });
   const [editing, setEditing] = useState(null), [confirming, setConfirming] = useState(null), [assigning, setAssigning] = useState(false);
-  const [message, setMessage] = useState(null);
+  const [message, setMessage] = useState(null), [renaming, setRenaming] = useState(false);
+  const { rangerTitle, forestAdminTitle } = useWorkspace(); // re-draws every role name when a role is renamed
+  const namesRoles = user.role === 'EXECUTIVE_ADMIN' || user.role === 'FOREST_ADMIN';
   const done = (text) => { setMessage({ ok: true, text }); reload(); };
 
   const data = directory.data, rows = data?.users || [];
@@ -62,12 +64,15 @@ export default function Users({ user, onLogout }) {
   const resets = rows.filter((row) => row.passwordResetRequestedAt);
 
   return <ConsoleShell user={user} onLogout={onLogout} page="users" crumbs={[['Dashboard', link('/')], ['Users']]}>
-    <PageHead title="Users" sub={user.role === 'SUPER_ADMIN' ? 'Executive Admin accounts.' : user.role === 'FOREST_ADMIN' ? 'The Rangers and Forest Admins of your forests.' : 'Forest Admin and Ranger accounts in every forest.'}>
-      {data?.canAssignForestAdmins && <button type="button" className="bs-button" onClick={() => setAssigning(true)}><Icon name="forest" size={17}/>Assign a Forest Admin</button>}
+    <PageHead title="Users" sub={user.role === 'SUPER_ADMIN' ? 'Executive Admin accounts.' : user.role === 'FOREST_ADMIN' ? `The ${roleLabel('RANGER', user.forests)} and ${forestAdminTitle} accounts of your forests.` : `${forestAdminTitle} and ${rangerTitle} accounts in every forest.`}>
+      {namesRoles && <button type="button" className="bs-button" aria-expanded={renaming} onClick={() => setRenaming(!renaming)}>Role names</button>}
+      {data?.canAssignForestAdmins && <button type="button" className="bs-button" onClick={() => setAssigning(true)}><Icon name="forest" size={17}/>Assign a {forestAdminTitle}</button>}
       {creatable.length > 0 && <button type="button" className="bs-button is-primary" onClick={() => setEditing({ ...BLANK, role: creatable[0] })}><Icon name="users" size={17}/>Add user</button>}
     </PageHead>
     {message && <div className={`bs-feedback is-banner ${message.ok ? '' : 'is-error'}`} role={message.ok ? 'status' : 'alert'}>{message.text}<button type="button" aria-label="Close message" onClick={() => setMessage(null)}><Icon name="close" size={16}/></button></div>}
 
+    {renaming && <RoleNames user={user} forests={user.role === 'FOREST_ADMIN' ? (user.forests || []) : (forests.data || []).map((row) => row.id)} nameOf={nameOf}
+      onClose={() => setRenaming(false)} onSaved={(text) => setMessage({ ok: true, text })}/>}
     {resets.length > 0 && <div className="bs-banner is-warn" role="status"><Icon name="users" size={24}/><div><b>{resets.length === 1 ? '1 person asked' : `${resets.length} people asked`} for a new password</b><span>{resets.map((row) => row.fullName || row.username).join(', ')}. Use Edit to set a new password and tell them in person or by phone.</span></div></div>}
     <section className="bs-panel">
       <div className="bs-panel-head"><h2>Accounts</h2>{data && <span className="is-muted" role="status">{filtered ? `${shown.length} of ${rows.length}` : `${rows.length} ${rows.length === 1 ? 'account' : 'accounts'}`}</span>}</div>
@@ -84,7 +89,7 @@ export default function Users({ user, onLogout }) {
         : !shown.length ? <div className="bs-state"><Icon name="empty" size={34}/><b>No account matches</b><p>Change the search or the filters.</p><div className="bs-state-actions"><button type="button" className="bs-button" onClick={() => setFilters({ q: '', role: '', status: '', forest: '' })}>Reset filters</button></div></div>
         : <ul className="bs-user-list">{shown.map((row) => <li key={row.id} className={row.status === 'INACTIVE' ? 'is-inactive' : ''}>
           <span className="bs-account"><span className="bs-avatar" aria-hidden="true">{(row.fullName || row.username).charAt(0).toUpperCase()}</span><span><b>{row.fullName || row.username}</b><small>{row.fullName ? `${row.username} · ` : ''}{row.email}{row.phone ? ` · ${row.phone}` : ''}</small></span></span>
-          <span><i className="bs-badge">{roleLabel(row.role)}</i>{row.permissions.length > 0 && <small>{row.permissions.length} extra {row.permissions.length === 1 ? 'permission' : 'permissions'}</small>}</span>
+          <span><i className="bs-badge">{roleLabel(row.role, row.forests)}</i>{row.permissions.length > 0 && <small>{row.permissions.length} extra {row.permissions.length === 1 ? 'permission' : 'permissions'}</small>}</span>
           <span className="bs-user-forests">{row.role === 'EXECUTIVE_ADMIN' ? <small>All forests</small> : row.forests.length ? row.forests.map((id) => <i key={id}>{nameOf(id)}{row.canEdit && removable(id) && <button type="button" className="bs-chip-x" aria-label={`Remove ${row.username} from ${nameOf(id)}`} title="Remove access to this forest" onClick={() => setConfirming({ kind: 'remove-forest', row, forest: id, forestLabel: nameOf(id), remaining: row.forests.filter((other) => other !== id && removable(other)) })}>×</button>}</i>) : <small className="is-warn">No forest assigned</small>}</span>
           <span><RecordStatus value={row.status}/><small>{row.lastSignInAt ? `Last sign-in ${ago(row.lastSignInAt)}` : 'Never signed in'}</small>{row.passwordResetRequestedAt && <small className="is-warn" data-reset>Asked for a new password {ago(row.passwordResetRequestedAt)}</small>}</span>
           <span className="bs-user-actions">{row.canEdit ? <>
@@ -157,7 +162,7 @@ function UserEditor({ value, creatable, choices, nameOf, canGrant, assignable, o
   return <Modal title={creating ? 'Add user' : `Edit ${value.original.fullName || value.original.username}`} onClose={onClose} wide>
     <form className="bs-user-form" onSubmit={save} noValidate={false}>
       <fieldset disabled={busy}>
-        {creating ? <label className="is-full">Role<select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value, permissions: [], forests: event.target.value === 'EXECUTIVE_ADMIN' ? [] : form.forests })}>{creatable.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</select><small>{WHAT_ROLE_DOES[form.role]}</small></label>
+        {creating ? <label className="is-full">Role<select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value, permissions: [], forests: event.target.value === 'EXECUTIVE_ADMIN' ? [] : form.forests })}>{creatable.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</select><small>{whatRoleDoes(form.role)}</small></label>
           : <p className="is-full bs-user-role">Role: <b>{roleLabel(form.role)}</b> <small>A role cannot be changed. Create a new account for a different role.</small></p>}
         <label>Full name<input value={form.fullName} onChange={set('fullName')} maxLength="120" autoComplete="off"/></label>
         <label>Username<input required value={form.username} onChange={set('username')} minLength="3" maxLength="64" pattern="[A-Za-z0-9._\-]+" autoComplete="off" title="3–64 letters, numbers, dots, underscores or hyphens"/></label>
@@ -222,4 +227,49 @@ function AssignForestAdmin({ choices, onClose, onDone }) {
       {error && <div className="bs-feedback is-error" role="alert">{error}</div>}
       <footer><button type="button" className="bs-button" onClick={onClose} disabled={busy}>Cancel</button><button type="submit" className="bs-button is-primary" disabled={busy}>{busy ? 'Saving…' : 'Assign'}</button></footer></form>
   </Modal>;
+}
+
+/**
+ * Role names. Only the wording changes: accounts keep their rights and forests. The Executive Admin names the Ranger and
+ * Forest Admin roles for the whole company; a forest can also have its own Ranger name, set by its Forest Admin or the
+ * Executive Admin. Forests without one use the company name. Every change is recorded in the Audit Log.
+ */
+function RoleNames({ user, forests, nameOf, onClose, onSaved }) {
+  const names = useWorkspace(), exec = user.role === 'EXECUTIVE_ADMIN';
+  const save = async (call, text) => { const next = await call(); setWorkspace({ ...workspace(), ...next }); onSaved(text(next)); };
+  return <section className="bs-panel bs-role-names"><div className="bs-panel-head"><h2>Role names</h2><button type="button" className="bs-button is-small" onClick={onClose}>Close</button></div>
+    <p className="is-muted">Only the wording changes: accounts keep the same rights and forests. Every change is recorded in the Audit Log.</p>
+    {exec && <>
+      <h3>Whole company</h3>
+      <NameRow label="Ranger role" value={names.rangerTitle} fallback="Ranger"
+        onSave={(title) => save(() => settingsApi.renameRole('RANGER', title), (next) => `The Ranger role is now called ${next.rangerTitle} wherever a forest has no name of its own.`)}/>
+      <NameRow label="Forest Admin role" value={names.forestAdminTitle} fallback="Forest Admin"
+        onSave={(title) => save(() => settingsApi.renameRole('FOREST_ADMIN', title), (next) => `The Forest Admin role is now called ${next.forestAdminTitle} on every screen.`)}/>
+    </>}
+    <h3>Ranger role in each forest</h3>
+    <p className="is-muted">{exec ? 'A forest can use its own name. Its Forest Admin can change it too.' : 'Each of your forests can use its own name. Leave it empty to use the company name.'} The company name is {names.rangerTitle}.</p>
+    {forests.length === 0 ? <p className="is-muted">No forests to name.</p> : forests.map((id) => <NameRow key={id} label={nameOf(id)} value={(names.forestRangerTitles || {})[id] || ''} fallback="" placeholder={names.rangerTitle} optional
+      onSave={(title) => save(() => settingsApi.renameForestRanger(id, title), (next) => (next.forestRangerTitles || {})[id] ? `In ${nameOf(id)}, the Ranger role is now called ${next.forestRangerTitles[id]}.` : `${nameOf(id)} uses the company name again: ${next.rangerTitle}.`)}/>)}
+  </section>;
+}
+
+/** One name and its Save button. The server checks the name again and explains any problem. */
+function NameRow({ label, value, fallback, placeholder, optional, onSave }) {
+  const [title, setTitle] = useState(value), [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
+  useEffect(() => { setTitle(value); }, [value]);
+  const clean = title.trim().replace(/\s+/g, ' ');
+  const local = optional && !clean ? '' : clean.length < 2 || clean.length > 40 ? 'Use 2 to 40 characters.' : '';
+  const save = async (event) => {
+    event.preventDefault();
+    if (local || clean === value) return;
+    setBusy(true); setProblem('');
+    try { await onSave(clean); } catch (failure) { setProblem(failure?.problems?.title || failure?.message || 'The name could not be saved. Try again.'); } finally { setBusy(false); }
+  };
+  return <form className="bs-inline-form bs-name-row" onSubmit={save}>
+    <label>{label}<input value={title} maxLength={40} placeholder={placeholder} onChange={(event) => { setTitle(event.target.value); setProblem(''); }} aria-invalid={Boolean(local || problem)}/></label>
+    <button type="submit" className="bs-button is-small is-primary" disabled={busy || Boolean(local) || clean === value}>{busy ? 'Saving…' : 'Save'}</button>
+    {optional ? value && <button type="button" className="bs-button is-small" disabled={busy} onClick={() => setTitle('')}>Use company name</button>
+      : <button type="button" className="bs-button is-small" disabled={busy || title === fallback} onClick={() => setTitle(fallback)}>Use "{fallback}"</button>}
+    {(local || problem) && <small className="is-bad" role="alert">{problem || local}</small>}
+  </form>;
 }

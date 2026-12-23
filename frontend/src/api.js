@@ -114,6 +114,8 @@ export const settingsApi = {
   get: () => request('/api/settings'),
   save: (values) => request('/api/settings', { method: 'PUT', body: JSON.stringify(values) }),
   workspace: () => request('/api/settings/workspace'),
+  renameRole: (role, title) => request(`/api/settings/role-names/${role}`, { method: 'PUT', body: JSON.stringify({ title }) }),
+  renameForestRanger: (forestId, title) => request(`/api/settings/forest-role-names/${encodeURIComponent(forestId)}`, { method: 'PUT', body: JSON.stringify({ title }) }),
 };
 
 export const api = {

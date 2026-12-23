@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { usersApi } from '../api.js';
 import { useWorkspaceReady } from '../auth/entry.jsx';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
 import Icon from '../components/station/Icon.jsx';
@@ -17,6 +18,8 @@ export default function CompanyDashboard({ user, onLogout, forestsOnly = false }
   const load = (name, fetcher) => useResource(`company-${name}:${scenario}`, fetcher, POLL_MS);
   const stations = load('stations', stationSource.listStations), overview = load('overview', stationSource.getOverview);
   const alerts = load('alerts', stationSource.getAllAlerts), events = load('events', stationSource.getEvents);
+  // Accounts are real data from our own backend, not sample data: count the active ones the Executive Admin looks after.
+  const people = useResource('company-users', () => usersApi.list(), POLL_MS);
   const all = [stations, overview, alerts, events];
   useWorkspaceReady(all.every((panel) => panel.data || panel.error), all.every((panel) => !panel.error));
 
@@ -47,7 +50,7 @@ export default function CompanyDashboard({ user, onLogout, forestsOnly = false }
       <Stat to={link('/forests')} icon="forest" resource={overview} label="Forests" value={(data) => data.forests.length} note={() => 'Under your control'}/>
       <Stat to={link('/stations')} icon="station" resource={stations} label="Base stations online" value={(list) => `${online(list)} of ${list.length}`} tone={(list) => (online(list) === list.length ? 'ok' : 'warn')} note={(list) => (!list.length ? 'No stations yet' : online(list) === list.length ? 'All available' : `${list.length - online(list)} not available`)}/>
       <Stat to={link('/repairs')} icon="wrench" resource={overview} label="Open repairs" value={(data) => data.openRepairs} tone={(data, count) => (count ? 'warn' : 'ok')} note={(data, count) => (count ? 'Work to finish' : 'Nothing to repair')}/>
-      <Stat to="/users" icon="users" tone="info" resource={overview} label="Active users" value={(data) => data.activeUsers} note={() => 'Across all forests'}/>
+      <Stat to={link('/users')} icon="users" tone="info" resource={people} label="Active users" value={(data) => (data.users || []).filter((row) => row.status === 'ACTIVE').length} note={() => 'Across all forests'}/>
     </div>
 
     <div className="bs-grid-2">

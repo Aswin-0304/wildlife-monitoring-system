@@ -51,6 +51,7 @@ class SettingsIntegrationTest {
     @Autowired UserAccountRepository users;
     @Autowired AuditEntryRepository audit;
     @Autowired AdminSettingsRepository settingsRows;
+    @Autowired com.wildlife.repository.ForestRoleNameRepository forestRoleNames;
     @Autowired SettingsService settings;
     @Autowired PasswordEncoder encoder;
 
@@ -59,6 +60,7 @@ class SettingsIntegrationTest {
         audit.deleteAll();
         users.deleteAll();
         settingsRows.deleteAll();
+        forestRoleNames.deleteAll();
         settings.forget();
         for (var role : UserRole.values()) create(role.name().toLowerCase().replace('_', '-'), role);
     }
@@ -73,6 +75,54 @@ class SettingsIntegrationTest {
             call(other, get("/api/settings/workspace")).andExpect(status().isOk()).andExpect(jsonPath("$.organisationName").doesNotExist())
                     .andExpect(jsonPath("$.maxLoginAttempts").doesNotExist());
         }
+    }
+
+    @Test
+    void onlyTheExecutiveAdminRenamesRolesForTheWholeCompanyAndEveryRoleSeesTheNames() throws Exception {
+        call("ranger", get("/api/settings/workspace")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.rangerTitle").value("Ranger")).andExpect(jsonPath("$.forestAdminTitle").value("Forest Admin"));
+        for (String other : new String[]{"super-admin", "forest-admin", "ranger"})
+            for (String role : new String[]{"RANGER", "FOREST_ADMIN"})
+                call(other, put("/api/settings/role-names/" + role), "{\"title\":\"Guard\"}").andExpect(status().isForbidden());
+        for (String bad : new String[]{"", "X", "Forest Admin", "Executive Admin", "<script>", "1st Guard", "A".repeat(41)})
+            call("executive-admin", put("/api/settings/role-names/RANGER"), mapper.writeValueAsString(Map.of("title", bad)))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.problems.title").exists());
+        call("executive-admin", put("/api/settings/role-names/EXECUTIVE_ADMIN"), "{\"title\":\"Boss\"}").andExpect(status().isNotFound());
+        assertEquals(0, audit.count());
+
+        call("executive-admin", put("/api/settings/role-names/RANGER"), "{\"title\":\"  Forest   Guard \"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rangerTitle").value("Forest Guard"));
+        call("executive-admin", put("/api/settings/role-names/FOREST_ADMIN"), "{\"title\":\"Forest Guard\"}").andExpect(status().isBadRequest());
+        call("executive-admin", put("/api/settings/role-names/FOREST_ADMIN"), "{\"title\":\"Range Officer\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.forestAdminTitle").value("Range Officer"));
+        call("ranger", get("/api/settings/workspace")).andExpect(jsonPath("$.rangerTitle").value("Forest Guard"))
+                .andExpect(jsonPath("$.forestAdminTitle").value("Range Officer"));
+        assertEquals(2, audit.count());
+        assertTrue(audit.findAll().stream().anyMatch(entry -> "ROLE_RENAMED".equals(entry.getAction()) && "Role name: Ranger → Forest Guard".equals(entry.getDetails())));
+        // The roles themselves are unchanged.
+        assertEquals(UserRole.RANGER, users.findByUsernameIgnoreCase("ranger").orElseThrow().getRole());
+    }
+
+    @Test
+    void aForestAdminNamesTheRangerRoleInItsOwnForestsOnly() throws Exception {
+        call("ranger", put("/api/settings/forest-role-names/F-A"), "{\"title\":\"Guard\"}").andExpect(status().isForbidden());
+        call("super-admin", put("/api/settings/forest-role-names/F-A"), "{\"title\":\"Guard\"}").andExpect(status().isForbidden());
+        call("forest-admin", put("/api/settings/forest-role-names/F-B"), "{\"title\":\"Guard\"}").andExpect(status().isForbidden());
+        call("forest-admin", put("/api/settings/forest-role-names/F-A"), "{\"title\":\"Forest Admin\"}").andExpect(status().isBadRequest());
+
+        call("forest-admin", put("/api/settings/forest-role-names/F-A"), "{\"title\":\"Beat Guard\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.forestRangerTitles.F-A").value("Beat Guard"))
+                .andExpect(jsonPath("$.rangerTitle").value("Ranger"));
+        call("executive-admin", put("/api/settings/forest-role-names/F-B"), "{\"title\":\"Watcher\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.forestRangerTitles.F-B").value("Watcher"));
+        call("ranger", get("/api/settings/workspace")).andExpect(jsonPath("$.forestRangerTitles.F-A").value("Beat Guard"));
+        // The Forest Admin's own Audit Log shows its forest's change, not the other forest's.
+        call("forest-admin", get("/api/audit")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Beat Guard"))).andExpect(content().string(not(containsString("Watcher"))));
+
+        call("forest-admin", put("/api/settings/forest-role-names/F-A"), "{\"title\":\"\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.forestRangerTitles.F-A").doesNotExist());
+        assertEquals(3, audit.count());
     }
 
     @Test

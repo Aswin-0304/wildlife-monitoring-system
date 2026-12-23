@@ -33,6 +33,18 @@ public class SettingsController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(settings.workspace());
     }
 
+    /** Renames the RANGER or FOREST_ADMIN role for the whole company. Body: {"title": "Forest Guard"}. Executive Admin only. */
+    @PutMapping("/role-names/{role}")
+    public SettingsService.Workspace renameRole(Authentication principal, @PathVariable String role, @RequestBody Map<String, String> request) {
+        return settings.renameRole(principal.getName(), role, request == null ? null : request.get("title"));
+    }
+
+    /** The Ranger role's name in one forest; an empty title goes back to the company name. Forest Admin (own forests) or Executive Admin. */
+    @PutMapping("/forest-role-names/{forestId}")
+    public SettingsService.Workspace renameForestRanger(Authentication principal, @PathVariable String forestId, @RequestBody Map<String, String> request) {
+        return settings.renameForestRanger(principal.getName(), forestId, request == null ? null : request.get("title"));
+    }
+
     @ExceptionHandler(SettingsService.InvalidSettings.class)
     public ResponseEntity<Map<String, Object>> invalid(SettingsService.InvalidSettings failure) {
         return ResponseEntity.badRequest().body(Map.of("message", "Some settings are not valid. Nothing was saved.", "problems", failure.problems));

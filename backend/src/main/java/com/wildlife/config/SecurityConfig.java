@@ -180,6 +180,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/me", "/api/users", "/api/users/**").authenticated()
                         // Names, formats and the idle timeout every screen needs; the full Admin Settings are Executive Admin only (FR-SET-012).
                         .requestMatchers("/api/settings/workspace").authenticated()
+                        // A Forest Admin names the Ranger role in its own forests; the service checks the forest.
+                        .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/settings/forest-role-names/*").hasAnyRole("EXECUTIVE_ADMIN", "FOREST_ADMIN")
                         .requestMatchers("/api/settings", "/api/settings/**").hasRole("EXECUTIVE_ADMIN")
                         // The Audit Log: the Super Admin reads Executive Admin account events only; the service scopes every role (FR-AUD-010, 011).
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/audit").hasAnyRole("SUPER_ADMIN", "EXECUTIVE_ADMIN", "FOREST_ADMIN")

@@ -11,7 +11,7 @@ import { formatDateTime } from '../settings/workspace.js';
 // FR-AUD-005: what each action means, in plain words.
 const ACTIONS = {
   ACCOUNT_CREATED: 'Created an account', ACCOUNT_UPDATED: 'Changed an account', ACCOUNT_DEACTIVATED: 'Deactivated an account', ACCOUNT_REACTIVATED: 'Reactivated an account',
-  ACCOUNT_DELETED: 'Deleted an account', FOREST_ADMIN_ASSIGNED: 'Added a Forest Admin to forests', SETTINGS_UPDATED: 'Changed the Admin Settings', PASSWORD_RESET_REQUESTED: 'Asked for a new password',
+  ACCOUNT_DELETED: 'Deleted an account', FOREST_ADMIN_ASSIGNED: 'Added a Forest Admin to forests', SETTINGS_UPDATED: 'Changed the Admin Settings', ROLE_RENAMED: 'Renamed a role', PASSWORD_RESET_REQUESTED: 'Asked for a new password',
   LIVE_VIEW_STARTED: 'Started live video', LIVE_VIEW_ENDED: 'Ended live video', DETECTION_CONFIRMED: 'Confirmed a detection', DETECTION_CORRECTED: 'Corrected a species',
   NODE_FLAGGED: 'Flagged a node to site', REPAIR_CREATED: 'Opened a repair', REPAIR_UPDATED: 'Updated a repair', TECHNICIAN_ASSIGNED: 'Assigned a technician',
   DEVICE_ASSIGNED: 'Placed a new device', DEVICE_BLOCKED: 'Blocked a device', DEVICE_UNBLOCKED: 'Unblocked a device', DEVICE_REMOVED: 'Removed a device', DEVICE_REPLACED: 'Replaced a device',
@@ -52,7 +52,7 @@ export default function AuditLog({ user, onLogout }) {
           <thead><tr><th>When</th><th>Who</th><th>What</th><th>Affected</th><th>Details</th><th>Reason given</th><th>Result</th></tr></thead>
           <tbody>{data.entries.map((entry) => <tr key={entry.id}>
             <td>{formatDateTime(entry.at)}</td>
-            <td><b>{entry.actor}</b><small>{entry.actorRole ? roleLabel(entry.actorRole) : ''}</small></td>
+            <td><b>{entry.actor}</b><small>{entry.actorRole ? roleLabel(entry.actorRole, entry.forests ? entry.forests.split(',') : null) : ''}</small></td>
             <td>{actionWords(entry.action)}</td>
             <td>{entry.target || '—'}<small>{entry.forests ? entry.forests.split(',').map(forestName).join(', ') : entry.targetRole ? roleLabel(entry.targetRole) : 'Whole company'}</small></td>
             <td className="bs-audit-details">{entry.details || '—'}</td>

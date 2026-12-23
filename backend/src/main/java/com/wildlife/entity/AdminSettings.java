@@ -29,6 +29,11 @@ public class AdminSettings {
     @Column(nullable = false, length = 16) private String language = "en-IN";
     @Column(name = "date_format", nullable = false, length = 16) private String dateFormat = "DD/MM/YYYY";
     @Column(name = "time_format", nullable = false, length = 8) private String timeFormat = "24h";
+    // The name shown for the Ranger role everywhere. Only the wording changes: the role, its rights and its data stay the same.
+    // Nullable so databases made before this column keep working; empty means "Ranger".
+    @Column(name = "ranger_title", length = 40) private String rangerTitle;
+    // The same for the Forest Admin role; empty means "Forest Admin".
+    @Column(name = "forest_admin_title", length = 40) private String forestAdminTitle;
 
     // In-application notifications (FR-SET-004)
     @Column(name = "new_alert_notifications", nullable = false) private boolean newAlertNotifications = true;

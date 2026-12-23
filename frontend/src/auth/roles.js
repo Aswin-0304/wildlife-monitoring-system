@@ -1,3 +1,5 @@
+import { workspace } from '../settings/workspace.js';
+
 // The four roles of SRS section 2.2. This only decides what the screens show: the server enforces every permission.
 // Accounts made before the four-role model are moved to it by the backend; the old names are still understood here.
 const FROM_BACKEND = { ADMIN: 'EXECUTIVE_ADMIN', FOREST_OFFICER: 'RANGER' };
@@ -15,7 +17,17 @@ const CAN = {
 
 export const ROLE_ORDER = ['SUPER_ADMIN', 'EXECUTIVE_ADMIN', 'FOREST_ADMIN', 'RANGER'];
 export const roleOf = (user) => { const role = FROM_BACKEND[user?.role] || user?.role; return LABELS[role] ? role : null; };
-export const roleLabel = (role) => LABELS[FROM_BACKEND[role] || role] || 'Unknown role';
+// Role names can be changed; only the wording changes, never the rights. The Executive Admin names the Ranger and Forest Admin
+// roles for the company, and a forest may have its own Ranger name (set by its Forest Admin). Given the account's forests,
+// a Ranger shows its forests' name when they all agree, and the company name otherwise.
+export function roleLabel(role, forests) {
+  const key = FROM_BACKEND[role] || role, names = workspace();
+  if (key === 'FOREST_ADMIN') return names.forestAdminTitle || LABELS.FOREST_ADMIN;
+  if (key !== 'RANGER') return LABELS[key] || 'Unknown role';
+  const company = names.rangerTitle || LABELS.RANGER, own = names.forestRangerTitles || {};
+  const titles = [...new Set((forests || []).map((forest) => own[forest] || company))];
+  return titles.length === 1 ? titles[0] : company;
+}
 export const can = (user, action) => (CAN[roleOf(user)] || []).includes(action);
 
 // Operational actions of the SRS 2.2 matrix. Admins of the forest may always; a Ranger only when a Forest Admin granted
