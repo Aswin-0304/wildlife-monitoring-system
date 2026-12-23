@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../api.js';
 import { can } from '../auth/roles.js';
-import { Stat } from '../components/station/parts.jsx';
+import { Resource, Stat, Status, ago, useScope } from '../components/station/parts.jsx';
 import { RecordPage, RecordState, useRecords } from '../components/station/records.jsx';
+import { useResource } from '../hooks/useResource.js';
+import { stationSource } from '../services/stations/index.js';
 
 const NO_FILTERS = { species: '', from: '', to: '' };
 
@@ -33,7 +35,7 @@ export default function Analytics({ user, onLogout }) {
     <RecordState records={records} what="Detections" empty={filtered ? ['Nothing in this selection', 'Change or clear the filters.'] : ['No detections yet', 'Charts appear once detections are recorded.']}>{() => <div className="bs-chart"><ResponsiveContainer width="100%" height={270}>{body}</ResponsiveContainer></div>}</RecordState></section>;
 
   return <RecordPage user={user} onLogout={onLogout} page="analytics" title={report ? 'Analytics & reports' : 'Analytics'}
-    sub={report ? 'How often animals are detected, by species and by day. Choose a period and print it as a report.' : 'How often animals are detected, by species and by day.'}
+    sub={report ? 'Animal detections and the electric fence, by day and by station. Choose a period and print it as a report.' : 'Animal detections and the electric fence, by day and by station.'}
     side={report && records.data && <button type="button" className="bs-button no-print" onClick={() => window.print()}>Print report</button>}>
     <section className="bs-panel"><div className="bs-panel-head"><h2>Selection</h2></div><div className="bs-filters is-three">
       <label>Species<input type="search" value={filters.species} onChange={filter('species')} placeholder="All species"/></label>
@@ -47,8 +49,75 @@ export default function Analytics({ user, onLogout }) {
       <Stat icon="gauge" tone={(data) => (data.average === null ? 'muted' : data.average >= 80 ? 'ok' : 'warn')} resource={figures} label="Average confidence" value={(data) => (data.average === null ? null : `${data.average}%`)} note={() => 'Of the detection model'}/>
     </div>
     <div className="bs-grid-2">
-      {chart('Detections per species', <BarChart data={bySpecies} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="species" tickLine={false}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip/><Bar dataKey="count" name="Detections" isAnimationActive={false} radius={[6, 6, 0, 0]} maxBarSize={44}/></BarChart>)}
+      {chart('Detections per species', <BarChart data={bySpecies} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="species" tickLine={false}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip/><Bar dataKey="count" name="Detections" fill="var(--primary)" isAnimationActive={false} radius={[6, 6, 0, 0]} maxBarSize={44}/></BarChart>)}
       {chart('Detections per day', <LineChart data={byDay} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="day" tickLine={false}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip/><Line type="monotone" dataKey="count" name="Detections" isAnimationActive={false} strokeWidth={2.5} dot={{ r: 3 }}/></LineChart>)}
     </div>
+    <FenceAnalytics from={filters.from} to={filters.to}/>
   </RecordPage>;
+}
+
+const KINDS = { 'fence-breach': 'Wire breaks', 'fence-touch': 'Animal touches' };
+const dayOf = (iso) => (typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : '');
+
+/**
+ * Fence analytics (SRS FR-FEN): wire breaks and animal touches from the events log, within the chosen dates, and each
+ * fence station's power now. Station data comes from the same source as the station pages (sample data until the API).
+ */
+function FenceAnalytics({ from, to }) {
+  const { scenario } = useScope();
+  const events = useResource(`analytics-fence-events:${scenario}`, stationSource.getEvents);
+  // Current power of every fence station; an offline station has no fresh reading.
+  const power = useResource(`analytics-fence-power:${scenario}`, async (options) => {
+    const stations = (await stationSource.listStations(options)).filter((station) => station.products.includes('fence'));
+    return Promise.all(stations.map(async (station) => ({ station, fence: station.status === 'offline' ? null : await stationSource.getFence(station.id, options).catch(() => null) })));
+  });
+
+  const rows = useMemo(() => (events.data || []).filter((row) => KINDS[row.kind])
+    .filter((row) => { const day = dayOf(row.at); return day && (!from || day >= from) && (!to || day <= to); }), [events.data, from, to]);
+  const byDay = useMemo(() => {
+    const days = {};
+    rows.forEach((row) => { const day = dayOf(row.at); days[day] = days[day] || { day, 'Wire breaks': 0, 'Animal touches': 0 }; days[day][KINDS[row.kind]] += 1; });
+    return Object.values(days).sort((a, b) => a.day.localeCompare(b.day));
+  }, [rows]);
+  const breaks = rows.filter((row) => row.kind === 'fence-breach'), distances = breaks.map((row) => row.breakDistanceM).filter((value) => typeof value === 'number');
+  const figures = { ...events, data: events.data && { breaks: breaks.length, touches: rows.length - breaks.length, distance: distances.length ? Math.round(distances.reduce((a, b) => a + b, 0) / distances.length) : null } };
+  const stations = power.data || [], live = stations.filter((row) => row.fence);
+  const powerFigure = { ...power, data: power.data && { live: live.length, all: stations.length } };
+  const perStation = stations.map(({ station, fence }) => {
+    const mine = rows.filter((row) => row.stationId === station.id);
+    return { station, fence, breaks: mine.filter((row) => row.kind === 'fence-breach').length, touches: mine.filter((row) => row.kind === 'fence-touch').length, last: mine[0]?.at || null };
+  });
+  const chartData = live.map(({ station, fence }) => ({ station: station.id, Outgoing: fence.outgoingKv, Return: fence.returnKv }));
+  const filtered = Boolean(from || to);
+
+  return <>
+    <h2 className="bs-section-title">Electric fence</h2>
+    <div className="bs-stats">
+      <Stat icon="fence" resource={figures} label="Wire breaks" tone={(data) => (data.breaks ? 'bad' : 'ok')} value={(data) => data.breaks} note={() => (filtered ? 'In this selection' : 'Last 14 days')}/>
+      <Stat icon="paw" resource={figures} label="Animal touches" tone="warn" value={(data) => data.touches} note={() => 'Animals that touched the wire'}/>
+      <Stat icon="map" resource={figures} label="Average break distance" value={(data) => (data.distance === null ? null : `${data.distance} m`)} note={() => 'From the base station'}/>
+      <Stat icon="bolt" resource={powerFigure} label="Fence stations reporting" tone={(data) => (data.live === data.all ? 'ok' : 'warn')} value={(data) => `${data.live} of ${data.all}`} note={() => 'With a power reading now'}/>
+    </div>
+    <div className="bs-grid-2">
+      <section className="bs-panel"><div className="bs-panel-head"><h2>Fence events per day</h2></div>
+        <Resource resource={events} what="Fence events" isEmpty={() => !byDay.length} empty={{ title: filtered ? 'Nothing in this selection' : 'No fence events', hint: filtered ? 'Change or clear the dates.' : 'Wire breaks and animal touches will appear here.' }}>
+          {() => <div className="bs-chart"><ResponsiveContainer width="100%" height={270}><BarChart data={byDay} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="day" tickLine={false}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip/><Legend/>
+            <Bar dataKey="Wire breaks" stackId="fence" fill="var(--bad)" isAnimationActive={false} maxBarSize={44}/><Bar dataKey="Animal touches" stackId="fence" fill="var(--warn)" isAnimationActive={false} radius={[6, 6, 0, 0]} maxBarSize={44}/></BarChart></ResponsiveContainer></div>}
+        </Resource></section>
+      <section className="bs-panel"><div className="bs-panel-head"><h2>Fence power now</h2><span className="is-muted">kV, outgoing and return</span></div>
+        <Resource resource={power} what="Fence power" isEmpty={() => !chartData.length} empty={{ title: 'No power readings', hint: 'Fence stations report their power when online.' }}>
+          {() => <div className="bs-chart"><ResponsiveContainer width="100%" height={270}><BarChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="station" tickLine={false}/><YAxis tickLine={false} domain={[0, 10]}/><Tooltip formatter={(value) => `${value} kV`}/><Legend/>
+            <Bar dataKey="Outgoing" fill="var(--primary)" isAnimationActive={false} radius={[6, 6, 0, 0]} maxBarSize={36}/><Bar dataKey="Return" fill="var(--ok)" isAnimationActive={false} radius={[6, 6, 0, 0]} maxBarSize={36}/></BarChart></ResponsiveContainer></div>}
+        </Resource></section>
+    </div>
+    <section className="bs-panel"><div className="bs-panel-head"><h2>Fence by station</h2></div>
+      <Resource resource={power} what="Fence stations" isEmpty={() => !perStation.length} empty={{ title: 'No fence stations', hint: 'Stations with Zovive Fence will appear here.' }}>
+        {() => <div className="bs-table-wrap"><table className="bs-table"><thead><tr><th>Base station</th><th>Forest</th><th>Power now</th><th>Wire</th><th>Wire breaks</th><th>Animal touches</th><th>Last fence event</th></tr></thead>
+          <tbody>{perStation.map(({ station, fence, breaks: b, touches, last }) => <tr key={station.id}>
+            <td><b>{station.id}</b></td><td>{station.forestName || '—'}</td>
+            <td>{fence ? `${fence.outgoingKv ?? '—'} kV out · ${fence.returnKv ?? '—'} kV back` : 'No reading (offline)'}</td>
+            <td>{!fence ? <Status tone="muted">Unknown</Status> : fence.breakDistanceM != null ? <Status tone="bad">Broken at {fence.breakDistanceM} m</Status> : <Status tone="ok">Whole</Status>}</td>
+            <td>{b}</td><td>{touches}</td><td>{last ? ago(last) : '—'}</td></tr>)}</tbody></table></div>}
+      </Resource></section>
+  </>;
 }

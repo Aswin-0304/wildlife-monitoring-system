@@ -349,7 +349,6 @@ a.bs-stat{transition:border-color .15s,transform .15s}a.bs-stat:hover{border-col
 .bs-chart .recharts-cartesian-grid line{stroke:var(--line)}
 .bs-chart .recharts-cartesian-axis-tick-value{fill:var(--soft);font:400 12px var(--body)}
 .bs-chart .recharts-cartesian-axis-line,.bs-chart .recharts-cartesian-axis-tick-line{stroke:var(--line)}
-.bs-chart .recharts-bar-rectangle path{fill:var(--primary)}
 .bs-chart .recharts-line-curve{stroke:var(--primary)}.bs-chart .recharts-line-dot{fill:var(--panel);stroke:var(--primary)}
 .bs-chart .recharts-default-tooltip{border:1px solid var(--line)!important;border-radius:10px;background:var(--panel)!important;color:var(--text);box-shadow:var(--pop-shadow)}
 .bs-chart .recharts-tooltip-cursor{fill:var(--hover)}
@@ -584,3 +583,5 @@ a.bs-stat{transition:border-color .15s,transform .15s}a.bs-stat:hover{border-col
 .bs-inbox-detail dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:14px}
 .bs-inbox-detail dt{color:var(--soft)}.bs-inbox-detail dd{margin:0}
 @media (max-width:700px){.bs-inbox-search{margin-left:0;min-width:0;width:100%}.bs-inbox-detail{margin-left:8px}}
+/* A heading between groups of panels, e.g. "Electric fence" on the analytics page */
+.bs-app .bs-section-title{margin:26px 2px 12px;font:700 21px/1.25 var(--head)}
