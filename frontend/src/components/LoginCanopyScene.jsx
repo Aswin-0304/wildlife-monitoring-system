@@ -1087,6 +1087,7 @@ export default function LoginCanopyScene({ cardRef, reducedMotion, skipIntro = f
       positions.needsUpdate = true;
       renderer.render(scene, camera);
       frontRenderer.render(frontScene, camera);
+      front.dispatchEvent(new Event('ranger-drawn', { bubbles: true }));   // the glass card takes the ranger's shadow from this frame
       return frame;
     }
 

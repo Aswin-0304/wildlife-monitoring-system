@@ -1,0 +1,5 @@
+/* The piece of original forest behind the glass card (ForestBehindCard.jsx). It shows only
+   while the card rests in its place: not while the card travels, and not once it fades after signing in. */
+.auth-login-screen .auth-forest-behind{opacity:0!important;transition:none;clip-path:inset(50%)}
+.auth-login-screen.auth-arrived .auth-forest-behind{opacity:1!important}
+.is-entered .auth-login-screen.auth-arrived .auth-forest-behind{opacity:0!important}

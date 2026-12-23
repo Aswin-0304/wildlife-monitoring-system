@@ -3,10 +3,12 @@ import { useLocation } from 'react-router-dom';
 import { authApi } from '../api.js';
 import { signedOutThisTab, useAuth } from '../auth/AuthContext.jsx';
 import AuthIcon from '../components/AuthIcons.jsx';
+import ForestGlass from '../components/ForestGlass.jsx';
+import ForestBehindCard from '../components/ForestBehindCard.jsx';
 import { introCardOffset } from '../components/introLayout.js';
 const LoginCanopyScene = lazy(() => import('../components/LoginCanopyScene.jsx'));
 
-const FOREST = '/images/login-forest';
+const FOREST = '/images/login-forest-morning';
 /** How long the card and the ranger take to fade once access is verified (entry.css: .is-entered). */
 const CARD_EXIT_MS = 380;
 
@@ -22,6 +24,7 @@ export default function LoginPage({ entered = false, onIntent }) {
   const [forestReady, setForestReady] = useState(false), [resting, setResting] = useState(false), [retrying, setRetrying] = useState(false);
   const cardRef = useRef(null);
   const cardContentRef = useRef(null);
+  const behindRef = useRef(null), [behindReady, setBehindReady] = useState(false);
   const forestRef = useRef(null);
   const submitting = useRef(false);
   const location = useLocation();
@@ -99,11 +102,13 @@ export default function LoginPage({ entered = false, onIntent }) {
 
   return <main className={`auth-login-screen ${introComplete ? 'auth-arrived' : 'auth-warming'} ${reducedMotion ? 'auth-reduced-motion' : ''} ${forestReady ? 'is-forest-ready' : ''}`} inert={entered ? '' : undefined}>
     <img ref={forestRef} className="auth-forest-plate" src={`${FOREST}-1672.webp`} srcSet={[1672, 2560, 3344].map((w) => `${FOREST}-${w}.webp ${w}w`).join(', ')} sizes="(max-width: 680px) 800px, max(100vw, 178vh)" onLoad={() => setForestReady(true)} alt="" aria-hidden="true" />
+    <ForestBehindCard cardRef={cardRef} forestRef={forestRef} behindRef={behindRef} onReady={() => setBehindReady(true)}/>
     <Suspense fallback={null}><LoginCanopyScene cardRef={cardRef} reducedMotion={reducedMotion} skipIntro={skipIntro} resting={resting} onCardReveal={revealCard} onComplete={finishArrival} /></Suspense>
     <div className="auth-forest-shade"/>
     <header className="auth-brand"><span className="auth-brand-mark">Z</span><span><b>ZOVIVE</b><small>WILDLIFE INTELLIGENCE</small></span></header>
     <div className="auth-scene-layout">
       <section ref={cardRef} className={`auth-card auth-login-card ${cardAppeared ? 'auth-card-visible' : 'auth-card-pending'}`} aria-labelledby="login-title" aria-hidden={!cardAppeared} onFocus={onIntent}>
+        <ForestGlass cardRef={cardRef} forestRef={behindRef} ready={behindReady}/>
         <div ref={cardContentRef} className="auth-card-content">
         <div className="auth-card-top"><span className="auth-eyebrow"><i/> FIELD ACCESS</span></div>
         <div className="auth-emblem"><AuthIcon name="leaf" size={22}/></div>
