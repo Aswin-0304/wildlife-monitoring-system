@@ -50,7 +50,7 @@ export default function Analytics({ user, onLogout }) {
     </div>
     <div className="bs-grid-2">
       {chart('Detections per species', <BarChart data={bySpecies} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="species" tickLine={false}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip/><Bar dataKey="count" name="Detections" fill="var(--primary)" isAnimationActive={false} radius={[6, 6, 0, 0]} maxBarSize={44}/></BarChart>)}
-      {chart('Detections per day', <LineChart data={byDay} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="day" tickLine={false}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip/><Line type="monotone" dataKey="count" name="Detections" isAnimationActive={false} strokeWidth={2.5} dot={{ r: 3 }}/></LineChart>)}
+      {chart('Detections per day', <LineChart data={byDay} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="day" tickLine={false}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip/><Line type="monotone" dataKey="count" name="Detections" stroke="var(--primary)" isAnimationActive={false} strokeWidth={2.5} dot={{ r: 3 }}/></LineChart>)}
     </div>
     <FenceAnalytics from={filters.from} to={filters.to}/>
   </RecordPage>;

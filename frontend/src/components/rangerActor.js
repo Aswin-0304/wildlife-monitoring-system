@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { dropRangerFile, noteDownload, rangerFile } from './rangerFile.js';
 
 // The ZOVIVE forest ranger: the rigged GLB character with her own animation clips.
 // The intro drives her deterministically: each frame it names the clips to sample (with times, weights and optional
@@ -97,9 +99,12 @@ const SECONDARY = {
 // One download per page session: the scene mounts again when the login route is revisited and reuses the same
 // parsed model and the same character instance.
 const modelCache = new Map();
+const loadWhole = (url) => new Promise((resolve, reject) => { noteDownload(0, 23.5e6, true); new GLTFLoader().load(url, resolve, (e) => noteDownload(e.loaded, e.total || 23.5e6), reject); });
+/** Her packed file: the same model, half the size (rangerFile.js). */
+const loadPacked = async () => { const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await rangerFile(), ''); dropRangerFile(); return model; };
 export function loadRangerModel(url = RANGER_URL) {
   if (!modelCache.has(url)) {
-    let promise = new Promise((resolve, reject) => { new GLTFLoader().load(url, resolve, undefined, reject); });
+    let promise = url === RANGER_URL ? loadPacked().catch(() => loadWhole(url)) : loadWhole(url);
     // Phase 7 missing or unreadable: the Phase 6 ranger takes her place (same clips, rope point and timeline).
     if (url === RANGER_URL) promise = promise.catch(() => loadRangerModel(PHASE6_URL));
     promise.catch(() => modelCache.delete(url));
@@ -535,7 +540,7 @@ export function createRangerActor(gltf, { anisotropy = 4 } = {}) {
       b.getWorldPosition(sH);
       sT.copy(s.tailLocal).applyMatrix4(b.matrixWorld);
       const L = sT.distanceTo(sH);
-      if (!s.init || !(dt > 0) || dt > 0.12) { s.p.copy(sT); s.v.set(0, 0, 0); s.init = true; continue; }
+      if (!s.init || !(dt > 0) || dt > 0.35) { s.p.copy(sT); s.v.set(0, 0, 0); s.init = true; continue; }
       b.parent.getWorldQuaternion(sQ);
       sF.copy(s.fwd).applyQuaternion(sQ);                          // her forward, as the bone's parent now faces
       sG.copy(s.down).applyQuaternion(sQ);                         // her own "down" (along her body)

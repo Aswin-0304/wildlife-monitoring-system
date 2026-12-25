@@ -398,7 +398,7 @@ a.bs-stat{transition:border-color .15s,transform .15s}a.bs-stat:hover{border-col
 .bs-user-filters{grid-template-columns:2fr repeat(3,1fr) auto;align-items:end}.bs-reset{padding-bottom:10px}
 .bs-user-list{list-style:none;margin:0;padding:0}
 .bs-user-list>li{display:grid;grid-template-columns:minmax(220px,2.2fr) 1.1fr 1.4fr 1.1fr auto;gap:14px;align-items:center;padding:14px 16px;border-top:1px solid var(--line)}
-.bs-user-list>li>span{display:flex;flex-direction:column;gap:4px;min-width:0}.bs-user-list small{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.bs-user-list>li>span{display:flex;flex-direction:column;gap:4px;min-width:0}.bs-user-list small{color:var(--soft);font-size:12.5px;overflow-wrap:anywhere}
 .bs-user-list>li.is-inactive{opacity:.68}.bs-user-list .bs-account{flex-direction:row}
 .bs-user-forests{flex-direction:row!important;flex-wrap:wrap}.bs-user-forests i{font-style:normal;font-size:12.5px;padding:2px 8px;border-radius:99px;background:rgba(127,127,127,.2);color:var(--text)}
 .bs-user-actions{flex-direction:row!important;gap:8px;justify-content:flex-end}
@@ -409,8 +409,9 @@ a.bs-stat{transition:border-color .15s,transform .15s}a.bs-stat:hover{border-col
 .bs-modal>header{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}.bs-modal h2{margin:0;font:600 18px/1.3 var(--head)}
 .bs-user-form>fieldset{border:0;margin:0;padding:18px 20px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .bs-user-form label,.bs-confirm label{display:flex;flex-direction:column;gap:6px;font-size:13.5px;font-weight:600}
-.bs-user-form input,.bs-user-form select,.bs-user-form textarea,.bs-confirm input,.bs-confirm textarea{font:inherit;font-weight:400;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
-.bs-user-form small{font-weight:400;color:var(--muted)}.bs-user-form .is-full{grid-column:1/-1}.bs-user-role{margin:0}
+.bs-user-form input,.bs-user-form select,.bs-user-form textarea,.bs-confirm input,.bs-confirm textarea{font:inherit;font-weight:400;padding:9px 11px;border-radius:9px;border:1px solid var(--border-strong);background:var(--field);color:var(--text)}
+.bs-app :is(.bs-user-form,.bs-confirm) :is(input,textarea)::placeholder{color:var(--soft);opacity:1}
+.bs-user-form small{font-weight:400;color:var(--soft)}.bs-user-form .is-full{grid-column:1/-1}.bs-user-role{margin:0}
 .bs-checks{border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:grid;grid-template-columns:1fr 1fr;gap:8px}.bs-checks legend{font-size:13.5px;font-weight:600;padding:0 6px}
 .bs-checks label{flex-direction:row!important;align-items:center;gap:8px;font-weight:400!important}.bs-checks .is-fixed{opacity:.7}
 .bs-user-form>.bs-feedback{margin:0 20px}
@@ -436,7 +437,7 @@ a.bs-stat{transition:border-color .15s,transform .15s}a.bs-stat:hover{border-col
 .bs-alert{grid-template-columns:1fr auto;align-items:start;padding:0}
 .bs-alert-open{display:grid;gap:2px;text-align:left;padding:10px;background:none;border:0;color:inherit;font:inherit;cursor:pointer;border-radius:8px}
 .bs-alert-open:hover,.bs-alert-open:focus-visible{background:rgba(127,127,127,.12)}
-.bs-alert-open b{display:flex;align-items:center;gap:7px}.bs-alert-open small{color:var(--muted)}
+.bs-alert-open b{display:flex;align-items:center;gap:7px}.bs-alert-open small{color:var(--soft)}
 .bs-unread{width:8px;height:8px;border-radius:50%;background:var(--primary);flex:none}
 .bs-alert.is-read{opacity:.62}.bs-alert.is-read b{font-weight:500}
 .bs-alert-read{margin:8px 6px 0 0;width:30px;height:30px;display:grid;place-items:center;border-radius:8px;border:1px solid var(--line);background:none;color:var(--muted);cursor:pointer}
@@ -447,15 +448,18 @@ a.bs-stat{transition:border-color .15s,transform .15s}a.bs-stat:hover{border-col
 .bs-settings-grid{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;min-width:0}
 .bs-settings-body{display:flex;flex-direction:column;gap:14px;padding:0 16px 18px}
 .bs-settings-body label:not(.bs-toggle){display:flex;flex-direction:column;gap:6px;font-size:13.5px;font-weight:600}
-.bs-settings-body input:not([type=checkbox]),.bs-settings-body select{font:inherit;font-weight:400;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text);width:100%;min-width:0}
-.bs-settings-body small{font-weight:400;color:var(--muted);font-size:12.5px}
+.bs-settings-body input:not([type=checkbox]),.bs-settings-body select{font:inherit;font-weight:400;padding:9px 11px;border-radius:9px;border:1px solid var(--border-strong);background:var(--field);color:var(--text);width:100%;min-width:0}
+.bs-app .bs-settings-body select:hover:not(:disabled){border-color:var(--primary)}
+.bs-app .bs-settings-body select:focus{outline:0;border-color:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 18%,transparent)}
+.bs-app .bs-settings-body select option{background:var(--field);color:var(--text)}
+.bs-settings-body small{font-weight:400;color:var(--soft);font-size:12.5px}
 .bs-settings-body .has-problem input,.bs-settings-body .has-problem select{border-color:var(--bad)}.bs-settings-body .bs-problem{color:var(--bad)}
 .bs-settings-pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.bs-unit{display:flex;align-items:center;gap:8px}.bs-unit i{font-style:normal;color:var(--muted);font-weight:400;font-size:13px;min-width:56px}
+.bs-unit{display:flex;align-items:center;gap:8px}.bs-unit i{font-style:normal;color:var(--soft);font-weight:400;font-size:13px;min-width:56px}
 .bs-toggle{display:flex;gap:12px;align-items:flex-start;cursor:pointer}.bs-toggle input{width:18px;height:18px;margin-top:2px;accent-color:var(--primary);flex:none}
 .bs-toggle span{display:flex;flex-direction:column;gap:3px}.bs-toggle b{font-size:14px;font-weight:600}
 .bs-settings-bar{position:sticky;bottom:0;z-index:5;display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:16px;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 -6px 20px rgba(0,0,0,.18)}
-.bs-settings-bar>span{margin-right:auto;color:var(--muted);font-size:13.5px}
+.bs-settings-bar>span{margin-right:auto;color:var(--soft);font-size:13.5px}
 .bs-spinner{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;display:inline-block;animation:bs-spin .8s linear infinite;margin-right:4px;vertical-align:-2px}
 @keyframes bs-spin{to{transform:rotate(360deg)}}
 @media (max-width:1100px){.bs-settings-grid{grid-template-columns:minmax(0,1fr)}}
@@ -493,7 +497,27 @@ a.bs-stat{transition:border-color .15s,transform .15s}a.bs-stat:hover{border-col
 .bs-ticker-row>span:nth-of-type(2) small{color:var(--soft);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bs-ticker-row>span:nth-of-type(3){display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:12.5px;color:var(--soft)}
 .bs-ticker em{font-style:normal;font-weight:700;color:var(--text);font-size:14px}
-@media(max-width:700px){.bs-watch .bs-cameras.bs-wall:is(.is-4,.is-9,.is-12){grid-template-columns:repeat(2,minmax(0,1fr))}.bs-wall-actions{margin-left:0}}
+@media(max-width:700px){
+  .bs-watch .bs-cameras.bs-wall:is(.is-4,.is-9,.is-12){grid-template-columns:minmax(0,1fr)}.bs-wall-actions{margin-left:0}
+}
+@media(min-width:701px) and (max-width:768px){
+  .bs-watch .bs-cameras.bs-wall:is(.is-9,.is-12){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* Phones: only the animal boxes are drawn on the camera picture. Status labels sit above it, the camera name and the
+   buttons below it. The empty ::before holds the picture's place in the second row: 4:3 for pictures, 16:9 for video. */
+@media(max-width:768px){
+  .bs-app .bs-cameras.bs-wall .bs-tile,.bs-app .bs-cameras.bs-wall.has-focus .bs-tile.is-focused{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;height:auto;aspect-ratio:auto}
+  .bs-cameras.bs-wall .bs-tile::before{content:'';grid-area:2/1/3/2;aspect-ratio:4/3}
+  .bs-cameras.bs-wall .bs-tile:has(video)::before{aspect-ratio:16/9}
+  .bs-cameras.bs-wall .bs-tile>:is(video,img,.bs-boxes,.bs-tile-state){grid-area:2/1/3/2}
+  .bs-app .bs-cameras.bs-wall .bs-tile .bs-tile-state{inset:0}
+  .bs-cameras.bs-wall .bs-tile>.bs-tags{position:static;grid-area:1/1/2/2;padding:8px}
+  .bs-cameras.bs-wall .bs-tile>.bs-tags:empty{display:none}
+  .bs-app .bs-cameras.bs-wall .bs-tile footer{position:static;grid-area:3/1/4/2;padding:9px 12px 10px;background:none}
+  .bs-app .bs-cameras.bs-wall .bs-tile>:is(.bs-tile-action,.bs-tile-live){position:static;grid-area:4/1/5/2;flex-wrap:wrap;padding:0 10px 12px;background:none;opacity:1}
+  .bs-cameras.bs-wall .bs-tile-buttons{width:100%}
+  .bs-app .bs-cameras.bs-wall .bs-tile :is(.bs-tile-action,.bs-tile-live) .bs-button{flex:1 1 auto;justify-content:center;min-height:40px}
+}
 
 /* Printing: anything marked .no-print (menu, top bar with search, mock data, bell and account, page buttons) stays off paper. */
 @media print{

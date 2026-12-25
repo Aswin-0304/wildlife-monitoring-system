@@ -1,12 +1,22 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { authApi } from '../api.js';
 import { signedOutThisTab, useAuth } from '../auth/AuthContext.jsx';
 import AuthIcon from '../components/AuthIcons.jsx';
+import ForestGlass from '../components/ForestGlass.jsx';
 import { introCardOffset } from '../components/introLayout.js';
+import { dropRangerFile, rangerFile } from '../components/rangerFile.js';
 const LoginCanopyScene = lazy(() => import('../components/LoginCanopyScene.jsx'));
 
-const FOREST = '/images/login-forest';
+/** The 3D scene is decoration: if its code cannot be loaded, or it fails, the page carries on without it (without this guard the whole login page disappeared). */
+class SceneGuard extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onFail(); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
+const FOREST = '/images/login-forest-clear';
 /** How long the card and the ranger take to fade once access is verified (entry.css: .is-entered). */
 const CARD_EXIT_MS = 380;
 
@@ -22,6 +32,7 @@ export default function LoginPage({ entered = false, onIntent }) {
   const [forestReady, setForestReady] = useState(false), [resting, setResting] = useState(false), [retrying, setRetrying] = useState(false);
   const cardRef = useRef(null);
   const cardContentRef = useRef(null);
+  const goHome = useRef(null);   // brings the card to its place at once
   const forestRef = useRef(null);
   const submitting = useRef(false);
   const location = useLocation();
@@ -53,19 +64,25 @@ export default function LoginPage({ entered = false, onIntent }) {
     card.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
     card.classList.add('auth-card-towed');
     const home = () => {
-      if (card.dataset.introCard === 'scene') return;
+      if (card.dataset.introCard) return;
+      card.dataset.introCard = 'home';
       card.style.transition = 'transform .4s cubic-bezier(.2,.7,.2,1)';
       card.style.transform = '';
       card.classList.remove('auth-card-towed');
     };
-    card.addEventListener('pointerdown', home);
+    goHome.current = home;
+    screen.addEventListener('pointerdown', home);   // (anywhere: the card itself may still be out of sight)
     card.addEventListener('focusin', home);
-    const timer = window.setTimeout(home, 6000);
-    return () => { window.clearTimeout(timer); card.removeEventListener('pointerdown', home); card.removeEventListener('focusin', home); };
+    const timer = window.setTimeout(home, 2500);
+    return () => { window.clearTimeout(timer); screen.removeEventListener('pointerdown', home); card.removeEventListener('focusin', home); };
   }, []);
+
+  // The ranger's file is the largest one: its download begins at once, side by side with the code of the 3D scene.
+  useEffect(() => { if (window.WebGLRenderingContext) rangerFile().catch(() => {}); }, []);
 
   const revealCard = useCallback(() => setCardAppeared(true), []);
   const finishArrival = useCallback(() => { setCardAppeared(true); setIntroComplete(true); }, []);
+  const carryOn = useCallback(() => { dropRangerFile(); if (cardRef.current) delete cardRef.current.dataset.introCard; goHome.current?.(); finishArrival(); }, [finishArrival]);
 
   // A cached picture can be complete before React attaches onLoad.
   useEffect(() => { if (forestRef.current?.complete) setForestReady(true); }, []);
@@ -99,11 +116,12 @@ export default function LoginPage({ entered = false, onIntent }) {
 
   return <main className={`auth-login-screen ${introComplete ? 'auth-arrived' : 'auth-warming'} ${reducedMotion ? 'auth-reduced-motion' : ''} ${forestReady ? 'is-forest-ready' : ''}`} inert={entered ? '' : undefined}>
     <img ref={forestRef} className="auth-forest-plate" src={`${FOREST}-1672.webp`} srcSet={[1672, 2560, 3344].map((w) => `${FOREST}-${w}.webp ${w}w`).join(', ')} sizes="(max-width: 680px) 800px, max(100vw, 178vh)" onLoad={() => setForestReady(true)} alt="" aria-hidden="true" />
-    <Suspense fallback={null}><LoginCanopyScene cardRef={cardRef} reducedMotion={reducedMotion} skipIntro={skipIntro} resting={resting} onCardReveal={revealCard} onComplete={finishArrival} /></Suspense>
+    <SceneGuard onFail={carryOn}><Suspense fallback={null}><LoginCanopyScene cardRef={cardRef} reducedMotion={reducedMotion} skipIntro={skipIntro} resting={resting} onCardReveal={revealCard} onComplete={finishArrival} /></Suspense></SceneGuard>
     <div className="auth-forest-shade"/>
     <header className="auth-brand"><span className="auth-brand-mark">Z</span><span><b>ZOVIVE</b><small>WILDLIFE INTELLIGENCE</small></span></header>
     <div className="auth-scene-layout">
       <section ref={cardRef} className={`auth-card auth-login-card ${cardAppeared ? 'auth-card-visible' : 'auth-card-pending'}`} aria-labelledby="login-title" aria-hidden={!cardAppeared} onFocus={onIntent}>
+        <ForestGlass cardRef={cardRef} forestRef={forestRef} ready={forestReady}/>
         <div ref={cardContentRef} className="auth-card-content">
         <div className="auth-card-top"><span className="auth-eyebrow"><i/> FIELD ACCESS</span></div>
         <div className="auth-emblem"><AuthIcon name="leaf" size={22}/></div>
