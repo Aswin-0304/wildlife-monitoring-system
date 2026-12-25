@@ -36,6 +36,7 @@ import org.springframework.security.oauth2.server.resource.web.BearerTokenResolv
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.util.StringUtils;
 
@@ -147,6 +148,26 @@ public class SecurityConfig {
         return repository;
     }
 
+    // The resource server exempts every request it can read a token from from CSRF, and the bearerTokenResolver above
+    // also reads the auth cookie: without this second check, cookie-signed-in requests would skip CSRF entirely.
+    // A browser sends the cookie on its own, so those requests need the X-XSRF-TOKEN check. Requests that carry an
+    // Authorization header instead were sent deliberately by a client and stay exempt.
+    private static CsrfFilter cookieSessionCsrfFilter(CookieCsrfTokenRepository repository) {
+        CsrfFilter filter = new CsrfFilter(repository);
+        filter.setRequestHandler(new CsrfTokenRequestAttributeHandler());
+        filter.setRequireCsrfProtectionMatcher(request -> !Set.of("GET", "HEAD", "TRACE", "OPTIONS").contains(request.getMethod())
+                && !StringUtils.hasText(request.getHeader("Authorization"))
+                && request.getCookies() != null
+                && Arrays.stream(request.getCookies()).anyMatch(cookie -> AUTH_COOKIE.equals(cookie.getName())));
+        filter.setAccessDeniedHandler((request, response, error) -> {
+            response.setStatus(403);
+            response.setHeader("Cache-Control", "no-store");
+            response.setContentType("application/json");
+            response.getWriter().write("{\"message\":\"The security token is missing or out of date. Reload the page and try again.\"}");
+        });
+        return filter;
+    }
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
                                             CookieCsrfTokenRepository csrfRepository,
@@ -155,6 +176,7 @@ public class SecurityConfig {
                                             SettingsService settings,
                                             SessionActivity activity) throws Exception {
         http
+                .addFilterAfter(cookieSessionCsrfFilter(csrfRepository), CsrfFilter.class)
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfRepository)
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))

@@ -1,7 +1,7 @@
 // Sample data with the same functions and shapes as apiSource.js. Names are deliberately neutral ("Sample Forest A"), so
 // nobody can mistake them for a real place. Totals are counted from the same records, so every screen agrees.
 import { StationDataError } from './errors.js';
-import { SITE_DEFAULTS, toAlerts, toCameras, toDetections, toDevices, toEvents, toFence, toNodes, toForests, toOverview, toRepair, toRepairs, toSiteSettings, toStation, toStations, toStream } from './mappers.js';
+import { SITE_DEFAULTS, toAlerts, toCameras, toDetections, toDevices, toEvents, toFence, toNodes, toForests, toOnboarding, toOverview, toRepair, toRepairs, toSiteSettings, toStation, toStations, toStream } from './mappers.js';
 import { resetStore, save, store } from './mockStore.js';
 
 export { hasChanges as hasMockChanges } from './mockStore.js';
@@ -45,7 +45,19 @@ const STATIONS = [
   { id: 'SAMPLE-B1', name: 'Forest B, station 1', forestId: 'F-B', products: ['fence'], signal: 3, at: [11.612, 76.283], cameras: 0, fenceNodes: 5, up: 0.4, days: 21.1, storage: 12, temp: 38 },
   { id: 'SAMPLE-B2', name: 'Forest B, station 2', forestId: 'F-B', products: ['vision', 'fence'], signal: 3, at: [11.566, 76.352], cameras: 5, fenceNodes: 4, up: 0.8, days: 1.5, storage: 71, temp: 39, offline: true },
   { id: 'SAMPLE-C1', name: 'Forest C, station 1', forestId: 'F-C', products: ['vision', 'fence'], signal: 2, at: [11.905, 76.31], cameras: 5, fenceNodes: 4, up: 1.9, days: 5.4, storage: 38, temp: 40 },
+  // Installed but not registered with the cloud yet: it has no certificate and sends no data (fleet provisioning).
+  { id: 'SAMPLE-C2', name: 'Forest C, station 2', forestId: 'F-C', products: ['vision'], signal: 0, at: [11.948, 76.362], cameras: 0, fenceNodes: 0, up: 0, days: 0, storage: 0, temp: 0, pending: true },
 ];
+const days = (count) => new Date(OPENED + count * 86400000).toISOString();
+// Registration with the cloud and the station's certificate: status and dates only, never certificate contents.
+const REGISTRATION = {
+  'SAMPLE-A1': { status: 'registered', at: before(60 * 24 * 120), certificate: { status: 'valid', expiresAt: days(245) } },
+  'SAMPLE-A2': { status: 'registered', at: before(60 * 24 * 353), certificate: { status: 'expiring', expiresAt: days(12) } },
+  'SAMPLE-B1': { status: 'registered', at: before(60 * 24 * 65), certificate: { status: 'valid', expiresAt: days(300) } },
+  'SAMPLE-B2': { status: 'registered', at: before(60 * 24 * 185), certificate: { status: 'valid', expiresAt: days(180) } },
+  'SAMPLE-C1': { status: 'registered', at: before(60 * 24 * 90), certificate: { status: 'valid', expiresAt: days(275) } },
+  'SAMPLE-C2': { status: 'pending', at: before(95), certificate: { status: 'none', expiresAt: null } },
+};
 const forestOf = (station) => store().stationForest[station.id] || station.forestId;
 const forestName = (station) => forestList().find((forest) => forest.id === forestOf(station))?.name || forestOf(station);
 const visible = () => STATIONS.filter((station) => seesAll() || viewerForests.includes(forestOf(station)));
@@ -53,11 +65,13 @@ const siteValues = (station) => ({ ...SITE_DEFAULTS, ...(store().siteSettings[st
 const isOffline = (station, scenario) => (Boolean(station.offline) && scenario !== 'calm') || scenario === 'offline';
 
 const rawStation = (station, scenario) => {
+  if (station.pending) return { id: station.id, name: station.name, forestId: forestOf(station), forestName: forestName(station), products: station.products, status: 'unknown',
+    signal: null, lastSyncAt: null, location: { lat: station.at[0], lng: station.at[1] }, registration: REGISTRATION[station.id], system: {} };
   const offline = isOffline(station, scenario), partial = scenario === 'partial';
   return {
     id: station.id, name: station.name, forestId: forestOf(station), forestName: forestName(station), products: station.products,
     status: offline ? 'offline' : 'online', signal: offline ? 0 : partial ? null : station.signal, lastSyncAt: partial ? null : ago(offline ? 42 : 0),
-    location: { lat: station.at[0], lng: station.at[1] },
+    location: { lat: station.at[0], lng: station.at[1] }, registration: REGISTRATION[station.id],
     system: {
       network: offline ? 'disconnected' : station.signal < 3 ? 'weak' : 'connected', uploadMbps: offline || partial ? null : station.up,
       uptimeSeconds: offline || partial ? null : station.days * 86400, storageUsedPercent: partial ? null : station.storage, temperatureC: offline || partial ? null : station.temp,
@@ -182,6 +196,14 @@ const find = (id) => {
   if (!visible().includes(station)) throw new StationDataError('forbidden');
   return station;
 };
+/** A neutral, made-up hardware serial number (printed on the device label; not a secret). */
+const serialOf = (deviceId, station) => `${deviceId.startsWith('FN-') ? 'ZF-N1' : 'ZV-N2'}-${String((STATIONS.indexOf(station) + 1) * 1000 + [...deviceId].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 997).padStart(5, '0')}`;
+/** Connection and certificate of a known device, as the cloud sees them. */
+const deviceHealth = (station, node, mark, scenario) => {
+  const gone = ['removed', 'replaced'].includes(mark?.registry), offline = isOffline(station, scenario);
+  return { serial: serialOf(node.id, station), certificateStatus: gone ? 'revoked' : mark?.registry === 'blocked' ? 'suspended' : station.id === 'SAMPLE-A2' && node.id === 'VN-01' ? 'expiring' : 'valid',
+    certificateExpiresAt: gone ? null : days(station.id === 'SAMPLE-A2' && node.id === 'VN-01' ? 9 : 200), connection: gone || offline ? 'disconnected' : 'connected', lastSeenAt: gone ? mark.at : ago(offline ? 42 : 0) };
+};
 const count = (rows, ok) => ({ online: rows.filter(ok).length, total: rows.length });
 
 export const mockSource = {
@@ -269,10 +291,30 @@ export const mockSource = {
   // Devices (FR-REG-001, 002)
   listDevices: ({ signal } = {}) => respond(signal, (scenario) => {
     const known = visible().flatMap((station) => [...rawCameras(station, scenario).map((_, i) => ({ id: `VN-${two(i)}`, product: 'vision' })), ...Array.from({ length: station.fenceNodes }, (_, i) => ({ id: `FN-${two(i)}`, product: 'fence' }))]
-      .map((node) => { const mark = store().devices[`${station.id}/${node.id}`]; return { ...node, key: `${station.id}/${node.id}`, stationId: station.id, forestId: forestOf(station), forestName: forestName(station), registry: mark?.registry || 'active', replacedBy: mark?.replacedBy || null, certificate: 'Issued', registeredAt: before(60 * 24 * 40) }; }));
+      .map((node) => { const mark = store().devices[`${station.id}/${node.id}`]; return { ...node, key: `${station.id}/${node.id}`, stationId: station.id, forestId: forestOf(station), forestName: forestName(station), registry: mark?.registry || 'active', replacedBy: mark?.replacedBy || null, certificate: 'Issued', registeredAt: before(60 * 24 * 40), ...deviceHealth(station, node, mark, scenario) }; }));
     const fresh = store().newDevices.filter((row) => visible().some((station) => station.id === row.stationId)).map((row) => { const station = STATIONS.find((item) => item.id === row.stationId);
-      return { ...row, key: `new/${row.id}`, forestId: row.forestId || null, forestName: row.forestId ? forestName(station) : null, registry: row.forestId ? 'active' : 'new', certificate: 'Issued' }; });
+      return { ...row, key: `new/${row.id}`, forestId: row.forestId || null, forestName: row.forestId ? forestName(station) : null, registry: row.forestId ? 'active' : 'new', certificate: 'Issued',
+        certificateStatus: 'valid', certificateExpiresAt: days(365), connection: isOffline(station, scenario) ? 'disconnected' : 'connected', lastSeenAt: ago(isOffline(station, scenario) ? 42 : 1), serial: serialOf(row.id, station) }; });
     return toDevices([...fresh, ...known]);
+  }),
+  // What the station's collector reports about nodes it found and is registering (station application). Sample only:
+  // the local onboarding API between the station application and the collector has not been defined yet.
+  getOnboarding: (id, { signal } = {}) => respond(signal, (scenario) => {
+    const station = find(id), offline = isOffline(station, scenario) || station.pending;
+    const settled = [...rawVisionNodes(station, scenario), ...rawFenceNodes(station, scenario)].map((node) => ({ id: node.id, product: node.id.startsWith('FN-') ? 'fence' : 'vision',
+      serial: serialOf(node.id, station), discoveredAt: before(60 * 24 * 40), step: 'registered', certificateStatus: node.registry === 'blocked' ? 'suspended' : 'valid',
+      connection: node.status === 'not-responding' || offline ? 'disconnected' : 'connected', lastSeenAt: node.lastHeartbeatAt || null }));
+    const next = (product) => `${product === 'fence' ? 'FN' : 'VN'}-${two(product === 'fence' ? station.fenceNodes : station.cameras)}`;
+    const found = scenario === 'empty' ? [] : station.products.flatMap((product) => product === 'vision' ? [
+      { id: next('vision'), product, serial: serialOf(next('vision'), station), discoveredAt: ago(2), step: 'authenticating', certificateStatus: 'none', connection: 'connected', lastSeenAt: ago(0) },
+      { id: `VN-${two(station.cameras + 1)}`, product, serial: 'ZV-N2-77310', discoveredAt: ago(38), step: 'failed', certificateStatus: 'none', connection: 'connected', lastSeenAt: ago(1),
+        failure: { step: 'awaiting-cloud', code: 'CLOUD_REJECTED', message: 'The cloud did not accept the registration request.', hint: 'This serial number is not on the list of devices expected at this station. Check the label on the device, then ask an administrator to add it in the cloud.', at: ago(36) } },
+    ] : [
+      { id: next('fence'), product, serial: serialOf(next('fence'), station), discoveredAt: ago(6), step: 'awaiting-cloud', certificateStatus: 'pending', connection: 'connected', lastSeenAt: ago(0) },
+      { id: `FN-${two(station.fenceNodes + 1)}`, product, serial: 'ZF-N1-20551', discoveredAt: ago(55), step: 'failed', certificateStatus: 'none', connection: 'disconnected', lastSeenAt: ago(51),
+        failure: { step: 'authenticating', code: 'AUTH_TIMEOUT', message: 'The node did not answer the authentication check within 30 seconds.', hint: 'Check that the node is powered and within radio range of the base station, then restart it. Registration starts again on its own.', at: ago(50) } },
+    ]);
+    return toOnboarding({ collector: { reachable: !offline, checkedAt: ago(offline ? 42 : 0) }, devices: offline ? settled : [...found, ...settled] });
   }),
   // A new node is placed in the forest of the station it connected through.
   assignDevice: (key, { signal } = {}) => change(signal, () => {

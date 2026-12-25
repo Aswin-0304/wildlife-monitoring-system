@@ -496,8 +496,25 @@ a.bs-stat{transition:border-color .15s,transform .15s}a.bs-stat:hover{border-col
 @media(max-width:700px){.bs-watch .bs-cameras.bs-wall:is(.is-4,.is-9,.is-12){grid-template-columns:repeat(2,minmax(0,1fr))}.bs-wall-actions{margin-left:0}}
 
 /* Printing: anything marked .no-print (menu, top bar with search, mock data, bell and account, page buttons) stays off paper. */
+.print-only{display:none}
+/* Charts drawn at the width of half an A4 page just before printing (desktop.js printReport) */
+html.is-printing .bs-app .bs-chart{max-width:320px}
 @media print{
-  .no-print,.bs-popup,.bs-scrim{display:none!important}
+  @page{size:A4;margin:12mm}
+  html,body,body:has(.bs-app){background:#fff!important}
+  .print-only{display:block}
+  .no-print,.bs-popup,.bs-scrim,.bs-side,.bs-top,.bs-head:has(~.bs-print-head){display:none!important}
+  /* Reports always print light, whatever theme is on screen. */
+  .bs-app,.bs-app[data-theme=dark]{
+    --canvas:#fff;--panel:#fff;--text:#0d3139;--soft:#46626b;--primary:#12606b;--line:#d5e3e5;
+    --ok:#087453;--warn:#925a0c;--bad:#ae352c;--info:#276990;--raised:#f3f8f9;--field:#fff;--border-strong:#b9cfd3;
+    --shadow:none;color-scheme:light;background:#fff}
+  .bs-section-title{break-after:avoid}
+  .bs-grid-2{grid-template-columns:1fr 1fr}
+  .bs-print-head{margin:0 0 14px;padding-bottom:10px;border-bottom:2px solid #12606b;color:#0d3139}
+  .bs-print-head h1{margin:0 0 8px;font:700 22px/1.2 var(--head)}
+  .bs-print-head dl{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 18px;margin:0;font-size:12px}
+  .bs-print-head dt{display:inline;color:#46626b}.bs-print-head dt::after{content:': '}.bs-print-head dd{display:inline;margin:0;font-weight:600}
   .bs-app{display:block;min-height:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .bs-body,.bs-main{padding:0;margin:0}
   .bs-panel,.bs-stat{break-inside:avoid;box-shadow:none}
@@ -507,9 +524,7 @@ a.bs-stat{transition:border-color .15s,transform .15s}a.bs-stat:hover{border-col
 .bs-ticker-actions{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 0 74px}
 .bs-ticker-actions:empty{display:none}
 .bs-review{margin:5px 0 0 74px;font-size:12.5px;font-weight:600}.bs-review.is-confirmed{color:var(--ok)}.bs-review.is-corrected{color:var(--info)}
-.bs-ticker-fix{display:flex;flex-wrap:wrap;align-items:end;gap:6px;margin:8px 0 0 74px}
-.bs-ticker-fix label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600}
-.bs-app .bs-ticker-fix select,.bs-app .bs-inline-form input,.bs-app .bs-forest-admin select,.bs-app .bs-unit input{height:32px;padding:0 8px;border:1px solid var(--border-strong);border-radius:8px;background:var(--field);color:var(--text);font:400 13px/1 var(--body)}
+.bs-app .bs-inline-form input,.bs-app .bs-forest-admin select,.bs-app .bs-unit input{height:32px;padding:0 8px;border:1px solid var(--border-strong);border-radius:8px;background:var(--field);color:var(--text);font:400 13px/1 var(--body)}
 .bs-ticker .bs-feedback{margin:6px 0 0 74px}
 .bs-cameras.has-focus .bs-tile.is-focused{grid-column:1/-1;order:-1;height:auto;aspect-ratio:16/9}
 
@@ -585,3 +600,55 @@ a.bs-stat{transition:border-color .15s,transform .15s}a.bs-stat:hover{border-col
 @media (max-width:700px){.bs-inbox-search{margin-left:0;min-width:0;width:100%}.bs-inbox-detail{margin-left:8px}}
 /* A heading between groups of panels, e.g. "Electric fence" on the analytics page */
 .bs-app .bs-section-title{margin:26px 2px 12px;font:700 21px/1.25 var(--head)}
+
+/* Settings of the base station application (pages/StationSettings.jsx) */
+.bs-app .bs-settings-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 24px;margin:0;padding:4px 16px 14px}
+.bs-app .bs-settings-facts dt{color:var(--muted);font-size:12.5px;margin-bottom:3px}
+.bs-app .bs-settings-facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.bs-app .bs-settings-note{margin:0;padding:0 16px 14px;color:var(--muted);font-size:13.5px}
+.bs-app .bs-settings-toggle{display:inline-flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
+
+/* Fleet provisioning: base station inventory, station details, devices and onboarding (components/station/fleet.jsx) */
+.bs-app .bs-fleet-filters{grid-template-columns:2fr repeat(4,1fr)}
+@media (max-width:1100px){.bs-app .bs-fleet-filters{grid-template-columns:1fr 1fr}}
+.bs-app .bs-fleet-table td{vertical-align:top}
+.bs-app .bs-fleet-table td small{display:block;margin-top:3px;color:var(--soft);font-size:12.5px}
+.bs-app .bs-fleet-table tr.is-open td{background:var(--hover)}
+.bs-app .bs-link-button{padding:0;border:0;background:none;color:var(--primary);font:inherit;text-align:left;cursor:pointer}
+.bs-app .bs-link-button:hover b{text-decoration:underline}
+.bs-app .bs-node-counts{display:flex;flex-direction:column;gap:2px}.bs-app .bs-node-counts small{margin:0;color:var(--text)}
+.bs-app .bs-chip.is-mock{background:var(--chip-mock);color:var(--chip-mock-text);margin-left:auto;margin-right:8px}
+.bs-app .bs-details-back{margin:0 0 12px}
+.bs-app .bs-details-back .bs-button{display:inline-flex;align-items:center;gap:6px}
+.bs-app .bs-banner.is-bad{border-color:var(--bad-edge);background:var(--bad-glow);color:var(--bad)}
+.bs-app .bs-fact-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px 22px;margin:0;padding:4px 16px 16px}
+.bs-app .bs-fact-grid dt{color:var(--soft);font-size:12.5px;margin-bottom:3px}
+.bs-app .bs-fact-grid dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.bs-app .bs-fact-grid dd small{display:block;margin-top:2px;color:var(--soft);font-weight:400;font-size:12.5px}
+.bs-app .bs-device-panel{margin:4px 16px 16px;border:1px solid var(--border-strong);border-radius:12px;background:var(--raised)}
+.bs-app .bs-device-panel .bs-panel-head h3{margin:0;font:700 16px/1.3 var(--head)}
+.bs-app .bs-device-actions{padding:0 16px 16px}
+.bs-app .bs-sub-title{margin:6px 16px 10px;font:700 15px/1.3 var(--head)}
+.bs-app .bs-onboard-list{list-style:none;margin:0;padding:0 16px 8px;display:grid;gap:10px}
+.bs-app .bs-onboard-list>li{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--raised)}
+.bs-app .bs-onboard-list>li.is-failed{border-color:var(--bad-edge)}
+.bs-app .bs-onboard-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.bs-app .bs-onboard-head>span{display:flex;flex-direction:column;gap:3px}.bs-app .bs-onboard-head>span:last-child{align-items:flex-end}
+.bs-app .bs-onboard-head small{color:var(--soft);font-size:12.5px}
+.bs-app .bs-steps{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 0;padding:0;counter-reset:step}
+.bs-app .bs-steps li{position:relative;padding:8px 8px 0;border-top:4px solid var(--line);font-size:12.5px;color:var(--soft);counter-increment:step}
+.bs-app .bs-steps li::before{content:counter(step) '. '}
+.bs-app .bs-steps li.is-done{border-color:var(--ok);color:var(--text)}
+.bs-app .bs-steps li.is-now{border-color:var(--warn);color:var(--text);font-weight:700}
+.bs-app .bs-steps li.is-failed{border-color:var(--bad);color:var(--bad);font-weight:700}
+.bs-app .bs-diagnostic{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--bad-glow);border:1px solid var(--bad-edge);font-size:13.5px}
+.bs-app .bs-diagnostic b{color:var(--bad)}
+.bs-app .bs-diagnostic code{margin-left:8px;padding:1px 6px;border-radius:6px;background:var(--panel);font-size:12px}
+.bs-app .bs-diagnostic p{margin:6px 0 4px}.bs-app .bs-diagnostic small{color:var(--soft)}
+.bs-app .bs-fleet-actions{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:128px}
+.bs-app .bs-fleet-actions .bs-button{justify-content:center}
+/* Update notice of the installed station application */
+.bs-update-notice{position:fixed;right:20px;bottom:20px;z-index:1000;display:flex;align-items:center;gap:12px;max-width:520px;padding:12px 16px;border-radius:12px;background:#0f2e33;color:#e6f4f1;border:1px solid #2c5a5f;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:14px}
+.bs-update-notice button{border:1px solid #9fd8db;background:transparent;color:#cdeff0;border-radius:8px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+.bs-update-notice button:first-of-type{background:#a9e3e6;color:#0b2427;border-color:#a9e3e6}
+@media print{.bs-update-notice{display:none}}

@@ -132,6 +132,33 @@ class UserManagementIntegrationTest {
     }
 
     @Test
+    void aSignedInBrowserRequestWithoutTheCsrfTokenIsRefused() throws Exception {
+        Cookie session = login("exec").orElseThrow();
+        String body = body("csrf-victim", "RANGER", "F-A");
+        // Cookie only, as a forged cross-site request would send it: refused, and nothing is created.
+        mvc.perform(post("/api/users").cookie(session).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        // A token that does not match the cookie is refused too.
+        Csrf csrf = csrf();
+        mvc.perform(post("/api/users").cookie(session, csrf.cookie).header("X-XSRF-TOKEN", "not-the-token").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        assertFalse(usernames("exec").contains("csrf-victim"));
+        // The same request with the matching token works.
+        call("exec", post("/api/users"), body).andExpect(status().isCreated());
+    }
+
+    @Test
+    void everyAccountChangesItsOwnPasswordOnlyWithTheCurrentOneAndThenSignsInAgain() throws Exception {
+        String next = "My-New-Station-Password-26";
+        call("ranger-a", put("/api/users/me/password"), mapper.writeValueAsString(Map.of("current", "wrong-password-here", "next", next))).andExpect(status().isBadRequest());
+        call("ranger-a", put("/api/users/me/password"), mapper.writeValueAsString(Map.of("current", PASSWORD, "next", "short"))).andExpect(status().isBadRequest());
+        Cookie session = login("ranger-a").get();
+        call("ranger-a", put("/api/users/me/password"), mapper.writeValueAsString(Map.of("current", PASSWORD, "next", next))).andExpect(status().isNoContent());
+        mvc.perform(get("/api/auth/me").cookie(session)).andExpect(status().isUnauthorized());
+        assertTrue(login("ranger-a").isEmpty());
+        var entry = audit.findTop200ByOrderByAtDesc().stream().filter(row -> row.getAction().equals("PASSWORD_CHANGED")).findFirst().orElseThrow();
+        assertEquals("ranger-a", entry.getActor());
+    }
+
+    @Test
     void passwordResetEndsOpenSessions() throws Exception {
         Cookie session = login("ranger-a").get();
         call("exec", patch("/api/users/" + rangerA), "{\"password\":\"Another-Strong-Password-26\"}").andExpect(status().isOk());

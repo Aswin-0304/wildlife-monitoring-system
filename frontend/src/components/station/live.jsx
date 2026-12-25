@@ -3,7 +3,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { recordActivity } from '../../api.js';
 import { stationSource } from '../../services/stations/index.js';
 import Icon from './Icon.jsx';
-import { explain } from '../../services/stations/errors.js';
 import { EmptyState, ErrorState, LoadingRows, Signal, ago, clock, useNow } from './parts.jsx';
 
 export const STREAM_MS = 5 * 60000;      // FR-VID-007: a stream nobody attends to stops after 5 minutes
@@ -142,46 +141,23 @@ export function CameraTile({ camera, stream = {}, streams, offline, detection, s
     <footer><span>{station ? `${station} · ` : ''}{camera.id} · {camera.name || 'Name not available'}</span><Signal level={online ? camera.signal : 0}/></footer></article>;
 }
 
-export const SPECIES = ['Elephant', 'Tiger', 'Leopard', 'Gaur', 'Sambar deer', 'Spotted deer', 'Wild boar', 'Sloth bear', 'Dhole', 'Unidentified'];
 
 /**
- * The live detections list (FR-DET-005 to 009): photo, species and confidence, newest first, with Confirm, Wrong Species
- * and Focus Cam on every entry. Reviews are saved without leaving the screen. Rows need stationId; stationName and forestId
- * are used when given.
+ * The live detections list (FR-DET-005): photo, species and confidence, newest first, with Focus Cam on every entry.
+ * A review made elsewhere is shown on the entry. Rows need stationId; stationName is used when given.
  */
-export function Ticker({ rows, resource, canVerify, onFocus, forestOf, several = false, limit = 30 }) {
-  const [reviews, setReviews] = useState({}), [open, setOpen] = useState(null), [species, setSpecies] = useState(''), [busy, setBusy] = useState(null), [problem, setProblem] = useState(null);
+export function Ticker({ rows, resource, onFocus, several = false, limit = 30 }) {
   const shown = [...(rows || [])].sort((a, b) => String(b.detectedAt || '').localeCompare(String(a.detectedAt || ''))).slice(0, limit);
-  const keyOf = (item) => `${item.stationId}/${item.id}`;
-  const review = async (item, action, chosen) => {
-    const key = keyOf(item);
-    setBusy(key); setProblem(null);
-    try {
-      const saved = await stationSource.reviewDetection(item.stationId, item.id, { action, species: chosen });
-      setReviews((old) => ({ ...old, [key]: saved.review })); setOpen(null);
-      recordActivity({ action: action === 'confirm' ? 'DETECTION_CONFIRMED' : 'DETECTION_CORRECTED', forest: forestOf(item), target: item.id,
-        details: action === 'confirm' ? `Confirmed ${item.species} on ${item.cameraId || 'a camera'} at ${item.stationId}` : `Corrected ${item.species} to ${chosen} on ${item.cameraId || 'a camera'} at ${item.stationId}` });
-    } catch (error) { setProblem({ key, text: explain(error) }); }
-    finally { setBusy(null); }
-  };
   return <section className="bs-panel bs-ticker"><div className="bs-panel-head"><h2>Detections</h2></div>
     {resource.data === null ? (resource.error ? <ErrorState error={resource.error} onRetry={resource.retry}/> : <LoadingRows rows={5}/>)
       : !shown.length ? <EmptyState title="No detections yet" hint="Animals seen by the cameras will appear here."/>
       : <ol>{shown.map((item) => {
-        const key = keyOf(item), done = reviews[key] || item.review;
-        return <li key={key}>
+        const done = item.review;
+        return <li key={`${item.stationId}/${item.id}`}>
           <div className="bs-ticker-row"><Thumb url={item.imageUrl}/><span><b>{done?.status === 'corrected' ? done.species : item.species}</b><small>{[several && (item.stationName || item.stationId), item.cameraId].filter(Boolean).join(' · ') || 'Unknown camera'}</small></span>
             <span><em>{item.confidence === null ? '—' : `${Math.round(item.confidence)}%`}</em><time dateTime={item.detectedAt || undefined}>{clock(item.detectedAt) || '—'}</time></span></div>
           {done && <p className={`bs-review is-${done.status}`}>{done.status === 'confirmed' ? 'Confirmed' : `Corrected from ${item.species}`}{done.by ? ` by ${done.by}` : ''}</p>}
-          <div className="bs-ticker-actions">
-            {canVerify && !done && <><button type="button" className="bs-button is-small" disabled={busy === key} onClick={() => review(item, 'confirm')}>Confirm</button>
-              <button type="button" className="bs-button is-small" aria-expanded={open === key} disabled={busy === key} onClick={() => { setOpen(open === key ? null : key); setSpecies(''); }}>Wrong species</button></>}
-            {onFocus && <button type="button" className="bs-button is-small" onClick={() => onFocus(item)}><Icon name="expand" size={14}/>Focus cam</button>}
-          </div>
-          {open === key && <form className="bs-ticker-fix" onSubmit={(event) => { event.preventDefault(); if (species) review(item, 'correct', species); }}>
-            <label>Correct species<select value={species} onChange={(event) => setSpecies(event.target.value)} required><option value="">Choose…</option>{SPECIES.filter((name) => name.toLowerCase() !== item.species.toLowerCase()).map((name) => <option key={name}>{name}</option>)}</select></label>
-            <button type="submit" className="bs-button is-small is-primary" disabled={!species || busy === key}>{busy === key ? 'Saving…' : 'Save'}</button><button type="button" className="bs-button is-small" onClick={() => setOpen(null)}>Cancel</button></form>}
-          {problem?.key === key && <p className="bs-feedback is-error" role="alert">{problem.text}</p>}
+          {onFocus && <div className="bs-ticker-actions"><button type="button" className="bs-button is-small" onClick={() => onFocus(item)}><Icon name="expand" size={14}/>Focus cam</button></div>}
         </li>; })}</ol>}
   </section>;
 }

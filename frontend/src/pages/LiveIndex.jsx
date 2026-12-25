@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useWorkspaceReady } from '../auth/entry.jsx';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
 import Icon from '../components/station/Icon.jsx';
-import { allowed } from '../auth/roles.js';
 import { CameraTile, Ticker, recentByCamera, useStreams } from '../components/station/live.jsx';
 import { EmptyState, ErrorState, LoadingRows, PageHead, useNow, useScope } from '../components/station/parts.jsx';
 import { useResource } from '../hooks/useResource.js';
@@ -91,7 +90,7 @@ export default function LiveIndex({ user, onLogout }) {
               : <div className={`bs-cameras bs-wall is-${layout} ${focus && shown.some((camera) => camera.key === focus) ? 'has-focus' : ''}`}>{shown.map((camera) => <CameraTile key={camera.key} camera={camera} station={chosen.length > 1 ? camera.stationName : null}
                   stream={streams.state[camera.key]} streams={streams} offline={offlineStations.has(camera.stationId)} detection={latest[camera.key]} focused={focus === camera.key} onFocus={onFocus}/>)}</div>}
           </section>
-          <Ticker rows={detections.data?.rows} resource={detections} onFocus={showCamera} several={chosen.length > 1} canVerify={allowed(user, 'verify')} forestOf={(item) => forestOfStation(item.stationId)}/>
+          <Ticker rows={detections.data?.rows} resource={detections} onFocus={showCamera} several={chosen.length > 1}/>
         </div>
       </>}
   </ConsoleShell>;

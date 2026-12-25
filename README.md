@@ -58,7 +58,70 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. `frontend/.env.example` contains only public frontend configuration; `VITE_API_URL` defaults to `http://localhost:8080`.
+Open `http://localhost:5173`. `frontend/.env.development` holds the development settings (public, no secrets); `frontend/.env.production` is used only for production builds and stays private; `VITE_API_URL` defaults to `http://localhost:8080`.
+
+## Station desktop app (Forest Admin and Ranger)
+
+The station app is a desktop build of the same frontend, wrapped with [Tauri v2](https://v2.tauri.app). It only lets Forest Admins and Rangers sign in and hides company-only pages.
+
+### Requirements
+
+- Node.js and `npm install` in `frontend/`
+- Rust (stable), installed with [rustup](https://rustup.rs)
+- System libraries for Tauri: see [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (on Linux: webkit2gtk 4.1, libappindicator/ayatana, librsvg; on Windows: WebView2 and the Visual Studio C++ build tools; on macOS: Xcode command line tools)
+
+### Run during development
+
+```bash
+cd frontend
+npm run dev:station   # station web build on http://localhost:5174
+npm run app:dev       # opens the desktop window
+```
+
+Add `--kiosk` or set `ZOVIVE_KIOSK=1` to start full screen.
+
+### Build the installers
+
+```bash
+cd frontend
+npm run app:build
+```
+
+The installers appear in `frontend/src-tauri/target/release/bundle/`. Each system must be built on that system (or in CI):
+
+| System | Installer | Install with |
+|---|---|---|
+| Fedora / RHEL | `rpm/ZOVIVE Station-<version>-1.x86_64.rpm` | `sudo dnf install "./ZOVIVE Station-<version>-1.x86_64.rpm"` |
+| Ubuntu / Debian | `deb/ZOVIVE Station_<version>_amd64.deb` | `sudo apt install "./ZOVIVE Station_<version>_amd64.deb"` |
+| Any Linux | `appimage/ZOVIVE Station_<version>_amd64.AppImage` | `chmod +x` the file, then run it |
+| Windows | `msi/…msi` or `nsis/…-setup.exe` | Double-click the installer |
+| macOS | `dmg/…dmg` | Open it and drag the app to Applications |
+
+The production build reads its server address from `frontend/.env.production`, which stays private. Installers for Windows and macOS should be code-signed before they are shared, or the system will warn users. Uninstall with `sudo dnf remove zovive-station`, `sudo apt remove zovive-station`, or the system's normal app removal.
+
+### Automatic updates
+
+Installed applications update themselves from GitHub Releases, using Tauri's updater. When the application starts, and when Settings is opened, it checks `latest.json` in the newest published release. What happens next depends on the size of the update:
+
+- **Small updates** (only the last number grows, e.g. `0.2.0` → `0.2.1`) install by themselves in the background. The AppImage and macOS use the new version from the next start, and a notice offers **Restart now**. The Windows setup (`.exe`) installs it when the window is closed.
+- **Larger updates** (`0.2.x` → `0.3.0` or `1.0.0`) are offered with **Install and restart**, so nobody is surprised by a bigger change.
+- **System packages** (`.deb`, `.rpm`, `.msi`) always ask for the computer's administrator password, so every update is offered instead of installed silently. For silent small updates, install the AppImage on Linux and the setup `.exe` on Windows.
+
+The application never restarts on its own, so a base station screen is not interrupted mid-shift. Use a patch number for fixes and small changes, and raise the middle number for new features. An update is installed only if its signature matches the public key in `frontend/src-tauri/tauri.conf.json`, so nobody can push a fake update.
+
+**One-time setup (repository admin):**
+
+1. Keep the updater private key safe and out of Git. Whoever generated it holds it; if it is lost, installed applications can no longer be updated and must be reinstalled by hand. A new key pair is made with `npx tauri signer generate -w ~/.tauri/zovive-station.key`; its public key then goes in `plugins.updater.pubkey`.
+2. In GitHub → Settings → Secrets and variables → Actions, add the secrets `TAURI_SIGNING_PRIVATE_KEY` (the contents of the private key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (empty if none), and the variables listed at the top of `.github/workflows/station-release.yml` (the production `VITE_*` settings).
+
+**Releasing an update:**
+
+1. Raise `version` in `frontend/src-tauri/tauri.conf.json` (e.g. `0.1.0` → `0.2.0`) and commit it.
+2. Push a matching tag: `git tag station-v0.2.0 && git push origin station-v0.2.0`.
+3. The **Station app release** workflow builds Linux, Windows and macOS installers, signs them and creates a **draft** release.
+4. Check the draft, then press **Publish**. Installed applications pick the update up at their next start.
+
+Updates work for the AppImage, `.deb`, `.rpm`, Windows and macOS installers. Builds made locally with `npm run app:build` also check for updates, but they are not signed for updating. The download address for the website later is `https://github.com/Aswin-0304/wildlife-monitoring-system/releases/latest`.
 
 ## Authentication endpoints
 

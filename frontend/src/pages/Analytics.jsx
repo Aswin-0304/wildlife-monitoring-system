@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../api.js';
-import { can } from '../auth/roles.js';
+import { can, roleLabel } from '../auth/roles.js';
+import { printReport } from '../desktop.js';
+import { formatDateTime } from '../settings/workspace.js';
 import { Resource, Stat, Status, ago, useScope } from '../components/station/parts.jsx';
 import { RecordPage, RecordState, useRecords } from '../components/station/records.jsx';
 import { useResource } from '../hooks/useResource.js';
@@ -36,8 +38,15 @@ export default function Analytics({ user, onLogout }) {
 
   return <RecordPage user={user} onLogout={onLogout} page="analytics" title={report ? 'Analytics & reports' : 'Analytics'}
     sub={report ? 'Animal detections and the electric fence, by day and by station. Choose a period and print it as a report.' : 'Animal detections and the electric fence, by day and by station.'}
-    side={report && records.data && <button type="button" className="bs-button no-print" onClick={() => window.print()}>Print report</button>}>
-    <section className="bs-panel"><div className="bs-panel-head"><h2>Selection</h2></div><div className="bs-filters is-three">
+    side={report && records.data && <button type="button" className="bs-button no-print" onClick={printReport}>Print report</button>}>
+    {report && <header className="bs-print-head print-only">
+      <h1>Wildlife report</h1>
+      <dl><div><dt>Forests</dt><dd>{(user.forests || []).join(', ') || 'All forests'}</dd></div>
+        <div><dt>Period</dt><dd>{filters.from || filters.to ? `${filters.from || 'first record'} to ${filters.to || 'today'}` : 'All records'}</dd></div>
+        <div><dt>Species</dt><dd>{filters.species || 'All species'}</dd></div>
+        <div><dt>Printed</dt><dd>{formatDateTime(new Date().toISOString())} by {user.username} ({roleLabel(user.role, user.forests)})</dd></div></dl>
+    </header>}
+    <section className="bs-panel no-print"><div className="bs-panel-head"><h2>Selection</h2></div><div className="bs-filters is-three">
       <label>Species<input type="search" value={filters.species} onChange={filter('species')} placeholder="All species"/></label>
       <label>From<input type="date" value={filters.from} onChange={filter('from')}/></label>
       <label>To<input type="date" value={filters.to} onChange={filter('to')}/></label>

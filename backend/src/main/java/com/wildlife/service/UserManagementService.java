@@ -266,6 +266,18 @@ public class UserManagementService {
         return value;
     }
 
+    /** Any signed-in account changes its own password, proving it knows the current one. */
+    @Transactional
+    public void changeOwnPassword(String username, String current, String next) {
+        UserAccount account = actor(username);
+        if (!StringUtils.hasText(current) || !passwordEncoder.matches(current, account.getPasswordHash())) throw bad("The current password is not correct.");
+        if (current.equals(next)) throw bad("Choose a new password that is different from the current one.");
+        account.setPasswordHash(passwordEncoder.encode(password(next, true)));
+        account.endAllSessions();   // every signed-in device, this one included, signs in again with the new password
+        account.setPasswordResetRequestedAt(null);
+        record(account, "PASSWORD_CHANGED", account, "changed their own password", null);
+    }
+
     // ---- views and helpers ----
 
     private UserView view(UserAccount actor, UserAccount target) {

@@ -43,6 +43,12 @@ public class UserController {
         return ResponseEntity.noContent().build();
     }
 
+    @PutMapping("/me/password")
+    public ResponseEntity<Void> changeOwnPassword(Authentication principal, @RequestBody PasswordChange request) {
+        service.changeOwnPassword(principal.getName(), request.current(), request.next());
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/forest-admin-assignments")
     public UserManagementService.UserView assign(Authentication principal, @RequestBody Assignment request) {
         return service.assignForestAdmin(principal.getName(), request.identifier(), request.forests(), request.reason());
@@ -58,5 +64,6 @@ public class UserController {
         return ResponseEntity.status(error.getStatusCode()).cacheControl(CacheControl.noStore()).body(Map.of("message", String.valueOf(error.getReason())));
     }
 
+    public record PasswordChange(String current, String next) { }
     public record Assignment(String identifier, List<String> forests, String reason) { }
 }
