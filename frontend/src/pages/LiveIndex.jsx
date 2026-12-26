@@ -90,7 +90,7 @@ export default function LiveIndex({ user, onLogout }) {
               : <div className={`bs-cameras bs-wall is-${layout} ${focus && shown.some((camera) => camera.key === focus) ? 'has-focus' : ''}`}>{shown.map((camera) => <CameraTile key={camera.key} camera={camera} station={chosen.length > 1 ? camera.stationName : null}
                   stream={streams.state[camera.key]} streams={streams} offline={offlineStations.has(camera.stationId)} detection={latest[camera.key]} focused={focus === camera.key} onFocus={onFocus}/>)}</div>}
           </section>
-          <Ticker rows={detections.data?.rows} resource={detections} onFocus={showCamera} several={chosen.length > 1}/>
+          <Ticker rows={detections.data?.rows} resource={detections} user={user} forestOf={forestOfStation} onFocus={showCamera} several={chosen.length > 1}/>
         </div>
       </>}
   </ConsoleShell>;

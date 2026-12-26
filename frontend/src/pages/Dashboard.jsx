@@ -136,7 +136,7 @@ function StationDashboard({ id, section, scope, home, user, onLogout }) {
     {!products.length ? <section className="bs-panel bs-page-state"><EmptyState guide title="No products on this base station" hint="It has neither Zovive Vision nor Zovive Fence, so there is nothing to show."/></section>
     : section === 'cameras' ? <><Cameras resource={cameras} streams={streams} offline={offline} latest={latest} full/><VisionNodes resource={visionNodes} {...nodeActions}/></>
     : section === 'live' ? <div className="bs-watch"><Cameras resource={cameras} streams={streams} offline={offline} latest={latest} full focus={focus} onFocus={focusCamera}/>
-      <Ticker rows={detections.data?.items.map((item) => ({ ...item, stationId: info.id }))} resource={detections} onFocus={(item) => item.cameraId && focusCamera(item.cameraId)}/></div>
+      <Ticker rows={detections.data?.items.map((item) => ({ ...item, stationId: info.id }))} resource={detections} user={user} forestOf={() => info.forestId} onFocus={(item) => item.cameraId && focusCamera(item.cameraId)}/></div>
     : section === 'settings' ? <SiteSettings station={info} resource={site} user={user}/>
     : section === 'detections' ? <Detections resource={detections} full/>
     : section === 'fence' ? <><Fence fence={fence} nodes={fenceNodes} {...nodeActions}/><LiveMap title="Fence map" markers={markers.filter((row) => row.type !== 'camera')} {...wire}/></>

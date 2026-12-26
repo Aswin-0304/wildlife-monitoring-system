@@ -49,7 +49,7 @@ html:has(.bs-app){scroll-padding:84px 0 24px}html:has(.bs-settings-bar){scroll-p
 .bs-brand{display:flex;align-items:center;gap:12px;padding:24px 16px 14px}
 .bs-mark{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:10px;background:#e0f3ee;color:#10302b;font:800 25px/1 'Inter',system-ui,sans-serif}
 .bs-brand b{display:block;font:600 23px/1 var(--head);letter-spacing:.11em;color:#f4fbf7}
-.bs-brand small{display:block;margin-top:5px;font:500 12px/1 var(--body);letter-spacing:.045em;color:var(--side-soft);text-transform:uppercase;white-space:nowrap}
+.bs-brand small{display:block;margin-top:5px;font:500 12px/1 var(--body);letter-spacing:.01em;color:var(--side-soft);text-transform:uppercase;white-space:nowrap}
 .bs-nav{display:grid;padding:4px 16px 18px}
 .bs-nav-label{padding:20px 14px 8px;font:700 12px/1 var(--head);letter-spacing:.16em;text-transform:uppercase;color:var(--side-soft)}
 .bs-app .bs-nav-item{display:flex;align-items:center;gap:14px;width:100%;min-height:44px;margin-bottom:4px;padding:0 14px;border-radius:var(--r-ctl);font:400 14px/1.2 var(--body);color:var(--side-text);text-align:left;transition:background .15s}
@@ -752,3 +752,7 @@ html.is-printing .bs-app .bs-chart{max-width:320px}
 /* Text links in lists: large enough to hit */
 .bs-app :is(.bs-history,.bs-station-list,.bs-fleet-table) :is(a:not(.bs-button),.bs-link-button),.bs-app .bs-link{padding:5px 0}
 .bs-app .bs-checks label{display:flex;align-items:center;gap:9px;min-height:32px;font-weight:500}
+
+/* The buttons of a detection, side by side, and the window that corrects a species (FR-DET-008) */
+.bs-app .bs-ticker .bs-ticker-actions{margin-left:0;gap:8px}
+.bs-correction{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-ctl)}.bs-correction dt{font-size:13px;color:var(--soft)}.bs-correction dd{margin:2px 0 0;font-weight:600}

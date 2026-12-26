@@ -4,6 +4,7 @@ import { recordActivity } from '../../api.js';
 import { stationSource } from '../../services/stations/index.js';
 import Icon from './Icon.jsx';
 import { EmptyState, ErrorState, LoadingRows, Signal, ago, clock, useNow } from './parts.jsx';
+import { VerifyActions, showsVerify } from './verify.jsx';
 
 export const STREAM_MS = 5 * 60000;      // FR-VID-007: a stream nobody attends to stops after 5 minutes
 export const HIGHLIGHT_MS = 5 * 60000;   // FR-DET-010: a camera stays highlighted for 5 minutes after a detection
@@ -143,21 +144,23 @@ export function CameraTile({ camera, stream = {}, streams, offline, detection, s
 
 
 /**
- * The live detections list (FR-DET-005): photo, species and confidence, newest first, with Focus Cam on every entry.
- * A review made elsewhere is shown on the entry. Rows need stationId; stationName is used when given.
+ * The live detections list (FR-DET-005 to 009): photo, species and confidence, newest first, with Focus Cam on every entry,
+ * and Confirm and Wrong species for administrators until the entry is checked; then its result is shown.
+ * Rows need stationId; stationName is used when given. `forestOf(stationId)` names the forest for the Audit Log.
  */
-export function Ticker({ rows, resource, onFocus, several = false, limit = 30 }) {
+export function Ticker({ rows, resource, onFocus, user, forestOf, several = false, limit = 30 }) {
+  const [reviews, setReviews] = useState({}), canVerify = showsVerify(user);
   const shown = [...(rows || [])].sort((a, b) => String(b.detectedAt || '').localeCompare(String(a.detectedAt || ''))).slice(0, limit);
   return <section className="bs-panel bs-ticker"><div className="bs-panel-head"><h2>Detections</h2></div>
     {resource.data === null ? (resource.error ? <ErrorState error={resource.error} onRetry={resource.retry}/> : <LoadingRows rows={5}/>)
       : !shown.length ? <EmptyState title="No detections yet" hint="Animals seen by the cameras will appear here."/>
       : <ol>{shown.map((item) => {
-        const done = item.review;
-        return <li key={`${item.stationId}/${item.id}`}>
+        const key = `${item.stationId}/${item.id}`, done = reviews[key] || item.review;
+        return <li key={key}>
           <div className="bs-ticker-row"><Thumb url={item.imageUrl}/><span><b>{done?.status === 'corrected' ? done.species : item.species}</b><small title={[several && (item.stationName || item.stationId), item.cameraId].filter(Boolean).join(' · ')}>{[several && (item.stationName || item.stationId), item.cameraId].filter(Boolean).join(' · ') || 'Unknown camera'}</small></span>
             <span><em>{item.confidence === null ? '—' : `${Math.round(item.confidence)}%`}</em><time dateTime={item.detectedAt || undefined}>{clock(item.detectedAt) || '—'}</time></span></div>
           {done && <p className={`bs-review is-${done.status}`}>{done.status === 'confirmed' ? 'Confirmed' : `Corrected from ${item.species}`}{done.by ? ` by ${done.by}` : ''}</p>}
-          {onFocus && <div className="bs-ticker-actions"><button type="button" className="bs-button is-small" aria-label={`Focus cam ${item.cameraId || ''}, ${item.species}`} onClick={() => onFocus(item)}><Icon name="expand" size={14}/>Focus cam</button></div>}
+          {(onFocus || canVerify) && <div className="bs-ticker-actions">{canVerify && !done && <VerifyActions item={item} forestId={forestOf(item.stationId)} onSaved={(review) => setReviews((old) => ({ ...old, [key]: review }))}/>}{onFocus && <button type="button" className="bs-button is-small" aria-label={`Focus cam ${item.cameraId || ''}, ${item.species}`} onClick={() => onFocus(item)}><Icon name="expand" size={14}/>Focus cam</button>}</div>}
         </li>; })}</ol>}
   </section>;
 }
