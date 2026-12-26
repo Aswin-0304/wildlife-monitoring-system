@@ -30,6 +30,7 @@ export default function Devices({ user, onLogout }) {
   const [ask, question] = useAsk();
   const act = async (row, kind, replacedBy) => {
     if (kind === 'removed' && !(await ask({ title: `Remove ${row.id}?`, text: `Remove ${row.id} from ${row.stationId}? It stops sending data and leaves the station's lists.`, confirm: 'Remove' }))) return;
+    if (kind === 'blocked' && !(await ask({ title: `Block ${row.id}?`, text: `Block ${row.id} at ${row.stationId}? You can unblock it later on this page.`, confirm: 'Block' }))) return;
     setBusy(row.key); setMessage(null);
     try {
       if (kind === 'assign') {

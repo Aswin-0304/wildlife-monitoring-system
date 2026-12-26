@@ -1,6 +1,6 @@
 import { formatDateTime } from '../settings/workspace.js';
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useWorkspaceReady } from '../auth/entry.jsx';
 import { allowed, can } from '../auth/roles.js';
 import { recordActivity } from '../api.js';
@@ -10,7 +10,7 @@ import Icon from '../components/station/Icon.jsx';
 import LiveMap from '../components/station/LiveMap.jsx';
 import { CameraTile, Ticker, recentByCamera, useStreams } from '../components/station/live.jsx';
 import { explain } from '../services/stations/errors.js';
-import { AlertRows, EmptyState, ErrorState, Flag, LoadingRows, PageHead, Resource, Signal, Stat, StationStatus, Status, ago, clock, newestAlerts, productsLabel, uptime, useNow, useScope } from '../components/station/parts.jsx';
+import { AlertRows, EmptyState, ErrorState, Flag, LoadingRows, PRODUCT_NAMES, PageHead, Resource, Signal, Stat, StationStatus, Status, ago, clock, newestAlerts, productsLabel, uptime, useNow, useScope } from '../components/station/parts.jsx';
 import { useResource } from '../hooks/useResource.js';
 import { POLL_MS, setViewer, stationSource } from '../services/stations/index.js';
 import { describeError } from '../services/stations/errors.js';
@@ -57,7 +57,7 @@ const missing = <em>Not available</em>;
 const kv = (value) => (value === null ? null : `${value.toFixed(1)} kV`);
 
 function StationDashboard({ id, section, scope, home, user, onLogout }) {
-  const navigate = useNavigate(), { link, stationLink } = useScope(), now = useNow();
+  const navigate = useNavigate(), location = useLocation(), { link, stationLink } = useScope(), now = useNow();
   const load = (name, wanted, fetcher) => useResource(wanted ? `${name}:${id}:${scope}` : null, fetcher, POLL_MS);
   const station = load('station', true, (options) => stationSource.getStation(id, options));
   const info = station.data, products = info?.products || [];
@@ -99,7 +99,16 @@ function StationDashboard({ id, section, scope, home, user, onLogout }) {
     {station.loading ? <LoadingRows rows={6}/> : <ErrorState guide error={station.error} title={station.error?.kind === 'not-found' ? `Base station ${id} was not found` : undefined} onRetry={station.retry}><Link className="bs-button" to={link('/stations')}>All base stations</Link></ErrorState>}
   </section></ConsoleShell>;
 
-  if (section && (!available.includes(section) || (section === 'settings' && !allowed(user, 'site-settings')))) return <Navigate to={open()} replace/>;
+  // A page this base station or this account does not have says so. Right after signing in, or with no product at all, the station's own page opens.
+  const barred = section === 'settings' && !allowed(user, 'site-settings');
+  if (section && (!available.includes(section) || barred)) {
+    if (!products.length || location.state?.afterSignIn) return <Navigate to={open()} replace/>;
+    const [title, hint] = barred ? ['You do not have access to Site settings', 'Only an administrator, or a Ranger who was given the Site settings permission, can open them.']
+      : PAGES[section] ? [`${info.name || info.id} has no ${PAGES[section][0].toLowerCase()} page`, `It does not use ${PRODUCT_NAMES[PAGES[section][2]]}.`]
+        : ['Page not found', 'This address does not exist in ZOVIVE. It may have been typed wrongly, or the page has moved.'];
+    return <ConsoleShell {...shell} page=""><PageHead title={PAGES[section] ? 'Page not available' : 'Page not found'} sub={[info.name || info.id, info.forestName].filter(Boolean).join(' · ')}/><section className="bs-panel bs-page-state">
+      <EmptyState guide title={title} hint={hint}><Link className="bs-button is-primary" to={open()}>Back to the base station</Link></EmptyState></section></ConsoleShell>;
+  }
   const nodeActions = { canFlag: allowed(user, 'flag'), station: info, onChanged: () => { visionNodes.retry(); fenceNodes.retry(); } };
   const { system } = info, [network, networkTone, networkLine] = NETWORK[system.network] || [];
   const markers = [

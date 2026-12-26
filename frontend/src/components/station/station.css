@@ -690,7 +690,7 @@ html.is-printing .bs-app .bs-chart{max-width:320px}
 .bs-app .bs-onboard-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .bs-app .bs-onboard-head>span{display:flex;flex-direction:column;gap:3px}.bs-app .bs-onboard-head>span:last-child{align-items:flex-end}
 .bs-app .bs-onboard-head small{color:var(--soft);font-size:13px}
-.bs-app .bs-steps{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 0;padding:0;counter-reset:step}
+.bs-app .bs-steps{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0 0;padding:0;counter-reset:step}
 .bs-app .bs-steps li{position:relative;padding:8px 8px 0;border-top:4px solid var(--line);font-size:13px;color:var(--soft);counter-increment:step}
 .bs-app .bs-steps li::before{content:counter(step) '. '}
 .bs-app .bs-steps li.is-done{border-color:var(--ok);color:var(--text)}
@@ -764,3 +764,15 @@ html.is-printing .bs-app .bs-chart{max-width:320px}
 /* The buttons of a detection, side by side, and the window that corrects a species (FR-DET-008) */
 .bs-app .bs-ticker .bs-ticker-actions{margin-left:0;gap:8px}
 .bs-correction{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-ctl)}.bs-correction dt{font-size:13px;color:var(--soft)}.bs-correction dd{margin:2px 0 0;font-weight:600}
+
+/* ---------- Rows that stay whole: no lonely last card, and the same columns in every row ---------- */
+@media(min-width:1241px){
+  .bs-stats:has(>:last-child:nth-child(5)){grid-template-columns:repeat(5,minmax(0,1fr))}
+  .bs-main>#fence .bs-readings:has(>:last-child:nth-child(6)){grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+@media(min-width:1241px) and (max-width:1500px){.bs-stats:has(>:last-child:nth-child(5)) :is(.bs-stat-icon,.bs-stat-art){width:46px;height:46px;right:12px}}
+@media(min-width:701px) and (max-width:1240px){.bs-main>#fence .bs-readings:has(>:last-child:nth-child(6)){grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1101px){.bs-user-list>li{grid-template-columns:minmax(200px,2.2fr) 1.1fr 1.4fr 1.1fr 262px}}
+.bs-fence-nodes li{padding:8px 0}
+@media(min-width:701px){.bs-app .bs-fence-nodes{grid-template-columns:repeat(auto-fill,minmax(400px,1fr))}}
+@media(max-width:560px){.bs-app .bs-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}

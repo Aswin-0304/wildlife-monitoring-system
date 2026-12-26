@@ -23,6 +23,7 @@ const MapPage = lazy(() => import('./pages/MapPage.jsx'));
 const Users = STATION_APP ? null : lazy(() => import('./pages/Users.jsx'));
 const History = lazy(() => import('./pages/History.jsx'));
 const AuditLog = STATION_APP ? null : lazy(() => import('./pages/AuditLog.jsx'));
+const NotAvailable = lazy(() => import('./pages/NotAvailable.jsx'));
 const Devices = lazy(() => import('./pages/Devices.jsx'));
 const StationSettings = STATION_APP ? lazy(() => import('./pages/StationSettings.jsx')) : null;
 
@@ -55,30 +56,32 @@ function AppRouter() {
   let page = null;
   if (checking || atLogin) page = null;
   else if (!user) page = <Navigate to="/login" replace state={{ from: location }}/>;
-  else if (location.pathname === '/login') page = <Navigate to={location.state?.from?.pathname || '/'} replace/>;
+  else if (location.pathname === '/login') page = <Navigate to={location.state?.from?.pathname || '/'} replace state={{ afterSignIn: true }}/>;
   // The base station application is for Forest Admins and Rangers only; other roles are sent to the website.
   else if (!productAllows(user)) page = <WrongProduct user={user} onLogout={signOut}/>;
   // A role without forest data only ever gets the message that says so.
   // A Super Admin manages Executive Admin accounts and sees no forest data (SRS 2.2), so its only page is Users.
   else if (!can(user, 'forest-data')) page = <Suspense fallback={null}>{can(user, 'accounts')
-    ? <Routes><Route path="/users" element={<Users user={user} onLogout={signOut}/>}/><Route path="/audit" element={<AuditLog user={user} onLogout={signOut}/>}/><Route path="*" element={<Navigate to="/users" replace/>}/></Routes>
+    ? <Routes><Route path="/users" element={<Users user={user} onLogout={signOut}/>}/><Route path="/audit" element={<AuditLog user={user} onLogout={signOut}/>}/><Route path="/" element={<Navigate to="/users" replace/>}/><Route path="*" element={<NotAvailable user={user} onLogout={signOut}/>}/></Routes>
     : <Dashboard user={user} onLogout={signOut}/>}</Suspense>;
   // Every page after sign-in has the same console frame (components/station/ConsoleShell.jsx).
   else {
     const props = { user, onLogout: signOut }, admin = can(user, 'administration');
+    // A page this role does not have says so; one that only the website has says that.
+    const closed = <NotAvailable {...props}/>, elsewhere = <NotAvailable {...props} website/>;
     page = <Suspense fallback={<main className="page-opening" role="status">Opening dashboard…</main>}><Routes>
       <Route path="/" element={<Dashboard {...props}/>}/><Route path="/stations" element={<BaseStations {...props}/>}/>
-      <Route path="/repairs" element={<Repairs {...props}/>}/><Route path="/forests" element={!STATION_APP && can(user, 'company') ? <Dashboard {...props} forests/> : <Navigate to="/" replace/>}/>
+      <Route path="/repairs" element={<Repairs {...props}/>}/><Route path="/forests" element={!STATION_APP && can(user, 'company') ? <Dashboard {...props} forests/> : closed}/>
       <Route path="/stations/:stationId/:section?" element={<Dashboard {...props}/>}/>
       <Route path="/map" element={<MapPage {...props}/>}/>
       <Route path="/history" element={<History {...props}/>}/>
-      <Route path="/audit" element={!STATION_APP && readsAudit(user) ? <AuditLog {...props}/> : <Navigate to="/" replace/>}/>
-      <Route path="/devices" element={allowed(user, 'devices') ? <Devices {...props}/> : <Navigate to="/" replace/>}/>
-      <Route path="/users" element={!STATION_APP && can(user, 'accounts') ? <Users {...props}/> : <Navigate to="/" replace/>}/>
+      <Route path="/audit" element={!readsAudit(user) ? closed : STATION_APP ? elsewhere : <AuditLog {...props}/>}/>
+      <Route path="/devices" element={allowed(user, 'devices') ? <Devices {...props}/> : closed}/>
+      <Route path="/users" element={!can(user, 'accounts') ? closed : STATION_APP ? elsewhere : <Users {...props}/>}/>
       <Route path="/live" element={<LiveIndex {...props}/>}/><Route path="/detections" element={<Detections {...props}/>}/><Route path="/alerts" element={<Alerts {...props}/>}/>
       <Route path="/cameras" element={<Cameras {...props}/>}/><Route path="/analytics" element={<Analytics {...props}/>}/>
-      <Route path="/reports" element={<Navigate to="/analytics" replace/>}/><Route path="/settings" element={STATION_APP ? <StationSettings {...props}/> : admin ? <Settings {...props}/> : <Navigate to="/" replace/>}/>
-      <Route path="*" element={<Navigate to="/" replace/>}/>
+      <Route path="/reports" element={<Navigate to="/analytics" replace/>}/><Route path="/settings" element={STATION_APP ? <StationSettings {...props}/> : admin ? <Settings {...props}/> : closed}/>
+      <Route path="*" element={closed}/>
     </Routes></Suspense>;
   }
 

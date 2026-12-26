@@ -148,7 +148,7 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
         <nav className="bs-crumbs" aria-label="Breadcrumb">{crumbs.filter(Boolean).map(([label, to], index, list) => <Fragment key={index}>
           {index > 0 && <span className="bs-crumb-sep" aria-hidden="true">/</span>}
           {index === list.length - 1 ? <span className="is-current" aria-current="page">{label}</span>
-            : to ? <Link to={to} title={label} className={index === 0 ? 'bs-back' : ''}>{index === 0 && <Icon name="back" size={15}/>}{label}</Link> : <span>{label}</span>}
+            : to ? <Link to={to} title={label} className={index === 0 ? 'bs-back' : ''}>{index === 0 && <Icon name="back" size={15}/>}{label}</Link> : <span title={label}>{label}</span>}
         </Fragment>)}</nav>
         {operational && <div className="bs-search" data-menu><Icon name="search" size={19}/>
           <input type="search" aria-label="Search" value={query} onChange={(event) => { setQuery(event.target.value); setMenu('search'); }} onFocus={() => { setSearched(true); setMenu('search'); }}
