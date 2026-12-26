@@ -1,7 +1,7 @@
 // Sample data with the same functions and shapes as apiSource.js. Names are deliberately neutral ("Sample Forest A"), so
 // nobody can mistake them for a real place. Totals are counted from the same records, so every screen agrees.
-import { StationDataError } from './errors.js';
-import { SITE_DEFAULTS, toAlerts, toCameras, toDetections, toDevices, toEvents, toFence, toNodes, toForests, toOnboarding, toOverview, toRepair, toRepairs, toSiteSettings, toStation, toStations, toStream } from './mappers.js';
+import { StationDataError } from '../errors.js';
+import { SITE_DEFAULTS, toAlerts, toCameras, toDetections, toDevices, toEvents, toFence, toNodes, toForests, toOnboarding, toOverview, toRepair, toRepairs, toSiteSettings, toStation, toStations, toStream } from '../mappers.js';
 import { resetStore, save, store } from './mockStore.js';
 
 export { hasChanges as hasMockChanges } from './mockStore.js';
@@ -13,7 +13,7 @@ const minutes = (count) => count * 60000;
 const ago = (count) => new Date(Date.now() - minutes(count)).toISOString();
 /** Happened this long before the page was opened, and gets older from there. */
 const before = (count) => new Date(OPENED - minutes(count)).toISOString();
-const IMG = '/images/mock';
+const IMG = '/images/wildlife';
 const CLIP = '/videos/tiger-forest-prototype.mp4';
 
 /** Situations that can be previewed from the "Mock data" menu or with ?scenario=… in the address. */

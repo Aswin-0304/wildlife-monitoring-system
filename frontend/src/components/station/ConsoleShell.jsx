@@ -7,7 +7,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { allowed, can, readsAudit, roleLabel } from '../../auth/roles.js';
 import { useResource } from '../../hooks/useResource.js';
 import { POLL_MS, setViewer, stationSource, usingMockData } from '../../services/stations/index.js';
-import { SCENARIOS, currentScenario, hasMockChanges, resetMockChanges } from '../../services/stations/mockSource.js';
+import { SCENARIOS, currentScenario, hasMockChanges, resetMockChanges } from '../../services/stations/mock/mockSource.js';
 import { useAsk } from './dialog.jsx';
 import Icon from './Icon.jsx';
 import { STATION_APP } from '../../build.js';

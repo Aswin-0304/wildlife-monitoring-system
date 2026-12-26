@@ -3,7 +3,7 @@
 import { can } from '../../auth/roles.js';
 import { apiSource } from './apiSource.js';
 import { StationDataError } from './errors.js';
-import { mockSource, setMockViewer } from './mockSource.js';
+import { mockSource, setMockViewer } from './mock/mockSource.js';
 
 // For now the published site shows the sample data too, marked "Mock data". Before the real launch this must become
 // "api", or "none" (says that the data is not connected): the SRS forbids sample values in the final product (FR-DSH-005).

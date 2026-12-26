@@ -2,6 +2,76 @@
 
 React + Vite dashboard, Spring Boot 3.3.5 REST API, and MySQL. The sample system has wildlife records, but no live camera ingestion or AI detection service.
 
+## Contents
+
+- [Project status](#project-status) · [Folder structure](#folder-structure) · [Frontend: set up, build and test](#frontend-set-up-build-and-test)
+- [Ranger character and animation assets](#ranger-character-and-animation-assets) · [Remaining integration work](#remaining-integration-work)
+- [Authentication](#authentication) · [Station desktop app](#station-desktop-app-forest-admin-and-ranger)
+
+## Project status
+
+As of 26 December 2026, on the branch `feature/frontend-ui-ux`:
+
+- The frontend design is approved: 23 pages, a blue-teal day theme and the low-light "Quiet Teal" night theme, the forest-glass sign-in page and the ranger animation.
+- Station, camera, fence, alert and detection screens still show **sample data**, marked "Mock data". Accounts, settings and the audit log use the real backend.
+- The branch is not merged into `main` and not deployed.
+
+## Folder structure
+
+| Folder | Contents |
+|---|---|
+| `frontend/src/pages/` | One file per page |
+| `frontend/src/components/` | Sign-in page, ranger intro and shared parts; `station/` holds the parts of every page after sign-in |
+| `frontend/src/components/station/station.css` | The design system. All colours of both themes are at the top |
+| `frontend/src/services/stations/` | Where station data comes from: `apiSource.js` (real service) and `mock/` (sample data only) |
+| `frontend/src/auth/`, `settings/`, `hooks/` | Roles and access, company settings, shared logic |
+| `frontend/public/models/` | Ranger 3D models |
+| `frontend/public/images/` | Pictures: sign-in forest, `dashboard/`, `wildlife/` |
+| `frontend/public/videos/` | Tiger video |
+| `frontend/src-tauri/` | Station desktop app |
+| `backend/`, `database/` | Spring Boot API and database description |
+| `docs/` | Integration notes and the clean-up report |
+
+## Frontend: set up, build and test
+
+Node.js 20 or newer. In `frontend/`:
+
+```bash
+npm install
+npm run dev              # website on http://localhost:5173
+npm run dev:station      # station app pages on http://localhost:5174
+npm run build            # production build of the website, in dist/
+npm run build:station    # production build of the station app pages
+npm run preview          # look at the production build
+```
+
+There is no automatic frontend test command in this repository yet. Before a push, run both builds and check the sign-in page and all pages in the day and night theme, on a phone width and on a desktop width. The backend tests run with `mvn test` in `backend/`.
+
+[`frontend/DATA_SOURCE.md`](frontend/DATA_SOURCE.md) explains how to switch from sample data to the real station service.
+
+## Ranger character and animation assets
+
+Do not delete or rename these files. The sign-in page loads them by name.
+
+| File | Use |
+|---|---|
+| `frontend/public/models/zovive-ranger-phase7.glb` | Approved ranger, with skeleton, shape keys and animations |
+| `frontend/public/models/zovive-ranger-phase7.pack` | The same ranger, packed so that the page opens faster |
+| `frontend/public/models/zovive-ranger-light.bin` | Prepared light for the ranger |
+| `frontend/public/models/zovive-ranger-phase6.glb` | Reserve, used if the main model cannot be loaded |
+| `frontend/public/models/zovive-ranger.glb` | First ranger, kept for recovery |
+| `frontend/public/images/login-forest-clear-*.webp`, `login-root-c2.webp` | Forest and hanging root of the intro |
+| `frontend/public/images/forest-ranger-character-reference.png` | Character reference |
+| `frontend/public/videos/tiger-forest-prototype.mp4` | Tiger video, used by the sample cameras. Keep it when the sample data goes |
+
+The animation code is `LoginCanopyScene.jsx`, `forestIntro.js`, `introLayout.js` and `livingRoot.js` in `frontend/src/components/`.
+
+The Blender source files are too large for GitHub. The project owner keeps them locally: the approved Blender file, earlier approved versions, textures and references, with checksums, are in the folder `ZOVIVE/character/` of the project workspace.
+
+## Remaining integration work
+
+Frontend design is done in this branch. Backend, database, API, sign-in rules and permissions belong to Ani-000. The open points are in [`docs/INTEGRATION.md`](docs/INTEGRATION.md).
+
 ## Authentication
 
 - Spring Security authenticates usernames or email addresses with BCrypt (work factor 12).
