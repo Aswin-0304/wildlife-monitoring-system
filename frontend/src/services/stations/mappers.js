@@ -5,6 +5,9 @@
 // Station    { id, name, forestId, forestName, products: ('vision'|'fence')[], status: 'online'|'offline'|'unknown',
 //              signal: 0-3, lastSyncAt, location, system: { network: 'connected'|'weak'|'disconnected'|null, uploadMbps,
 //              uptimeSeconds, storageUsedPercent, temperatureC } }
+//              registration: { status: 'registered'|'pending'|'failed'|'retired'|'unknown', at,
+//              certificate: { status: 'valid'|'expiring'|'expired'|'revoked'|'none'|'unknown', expiresAt } }
+//              (Fleet provisioning. Only statuses and dates: never certificate contents, keys or tokens.)
 // Camera     { id, name, status: 'online'|'offline'|'unknown', live (someone is already watching), snapshotUrl,
 //              snapshotAt, snapshotBoxes: Box[], lastSeenAt, signal: 0-3, location }
 // Box        { species, confidence: 0-100, box: { x, y, w, h } }: an animal the AI model found in a picture. x, y, w, h are
@@ -65,6 +68,7 @@ export const toStation = (raw) => ({
   status: oneOf(raw.status, ['online', 'offline'], 'unknown'),
   signal: number(raw.signal),
   lastSyncAt: text(raw.lastSyncAt),
+  registration: toRegistration(raw.registration),
   location: point(raw.location),
   system: {
     network: oneOf(raw.system?.network, ['connected', 'weak', 'disconnected'], null),
@@ -182,6 +186,9 @@ export const toEvent = (raw) => ({
   imageUrl: url(raw.imageUrl),
 });
 
+const CERTIFICATE = ['valid', 'expiring', 'expired', 'revoked', 'suspended', 'pending', 'none'];
+const toCertificate = (raw) => ({ status: oneOf(raw?.status, CERTIFICATE, 'unknown'), expiresAt: text(raw?.expiresAt) });
+const toRegistration = (raw) => ({ status: oneOf(raw?.status, ['registered', 'pending', 'failed', 'retired'], 'unknown'), at: text(raw?.at), certificate: toCertificate(raw?.certificate) });
 export const toStations = (raw) => list(raw, 'stations').map(toStation);
 export const toCameras = (raw) => list(raw, 'cameras').map(toCamera);
 export const toAlerts = (raw) => list(raw, 'alerts').map(toAlert);
@@ -195,11 +202,28 @@ export const toRepairs = (raw) => list(raw, 'repairs').map((row) => ({
 }));
 export const toRepair = (raw) => toRepairs([raw])[0];
 export const toForests = (raw) => list(raw, 'forests').map((row) => ({ id: id(row), name: text(row.name), region: text(row.region), stationCount: number(row.stationCount) }));
-// Device  { key, id, product, stationId, forestId, registry: 'new'|'active'|'blocked'|'removed'|'replaced', registeredAt, certificate, replacedBy }
+// Device  { key, id, product, stationId, forestId, registry: 'new'|'active'|'blocked'|'removed'|'replaced', registeredAt, certificate, replacedBy,
+//           certificateStatus (one of CERTIFICATE), certificateExpiresAt, connection: 'connected'|'disconnected'|'unknown', lastSeenAt, serial }
 export const toDevices = (raw) => list(raw, 'devices').map((row) => ({
   key: text(row.key) || id(row), id: id(row), product: oneOf(row.product, ['vision', 'fence'], null), stationId: text(row.stationId), forestId: text(row.forestId), forestName: text(row.forestName),
   registry: oneOf(row.registry, ['new', 'active', 'blocked', 'removed', 'replaced'], 'active'), registeredAt: text(row.registeredAt), certificate: text(row.certificate), replacedBy: text(row.replacedBy),
+  certificateStatus: oneOf(row.certificateStatus, CERTIFICATE, 'unknown'), certificateExpiresAt: text(row.certificateExpiresAt),
+  connection: oneOf(row.connection, ['connected', 'disconnected'], 'unknown'), lastSeenAt: text(row.lastSeenAt), serial: text(row.serial),
 }));
+// Local onboarding at a base station (station application): what the station's collector reports about nodes it found.
+// Onboarding { collector: { reachable, checkedAt }, devices: [{ id, product, serial, discoveredAt, step:
+//   'discovered'|'authenticating'|'awaiting-cloud'|'registered'|'failed', certificateStatus, connection, lastSeenAt,
+//   failure: { step (the step that failed), code, message, hint, at } | null }] }
+const STEPS = ['discovered', 'authenticating', 'awaiting-cloud', 'registered', 'failed'];
+export const toOnboarding = (raw) => ({
+  collector: { reachable: raw?.collector?.reachable === true, checkedAt: text(raw?.collector?.checkedAt) },
+  devices: list(raw?.devices, 'devices').map((row) => ({
+    id: id(row), product: oneOf(row.product, ['vision', 'fence'], null), serial: text(row.serial), discoveredAt: text(row.discoveredAt),
+    step: oneOf(row.step, STEPS, 'discovered'), certificateStatus: oneOf(row.certificateStatus, CERTIFICATE, 'unknown'),
+    connection: oneOf(row.connection, ['connected', 'disconnected'], 'unknown'), lastSeenAt: text(row.lastSeenAt),
+    failure: row.failure ? { step: oneOf(row.failure.step, STEPS, 'discovered'), code: text(row.failure.code), message: text(row.failure.message), hint: text(row.failure.hint), at: text(row.failure.at) } : null,
+  })),
+});
 // Site settings (FR-SET-013 to 020): the values in force, the values waiting to apply, and how the last change went.
 export const SITE_DEFAULTS = Object.freeze({ detectionSensitivity: 85, streamTimeoutMinutes: 5, streamQuality: '1080p', fenceTargetKv: 8.0, wireCutTriggerV: 500, onScreenAlerts: true });
 export const toSiteSettings = (raw) => ({

@@ -1,0 +1,94 @@
+# Builds the ZOVIVE Station desktop application for Linux, Windows and macOS, signs the update files and puts
+# everything in a DRAFT GitHub Release. Publishing the draft is what sends the update to installed applications.
+#
+# Start it by pushing a tag that matches the version in frontend/src-tauri/tauri.conf.json, e.g.:
+#   git tag station-v0.2.0 && git push origin station-v0.2.0
+# or run it by hand from the Actions tab.
+#
+# Needs, in the repository settings (Settings → Secrets and variables → Actions):
+#   secret   TAURI_SIGNING_PRIVATE_KEY            the updater private key (never commit it)
+#   secret   TAURI_SIGNING_PRIVATE_KEY_PASSWORD   its password (empty if it has none)
+#   variable VITE_API_URL                         the production backend address
+#   variable VITE_STATION_DATA_SOURCE             mock or api
+#   variable VITE_STATION_API_URL                 station data address (for api)
+#   variable VITE_STATION_POLL_MS                 refresh interval in ms
+#   variable VITE_FIELD_STATION                   configured field station
+name: Station app release
+
+on:
+  push:
+    tags: ['station-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            args: ''
+          - os: windows-latest
+            args: ''
+          - os: macos-latest
+            args: '--target universal-apple-darwin'
+    # Update files are signed only here, so builds on a developer machine need no private key.
+    env:
+      SIGNED: '--config src-tauri/tauri.release.conf.json'
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf rpm
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/src-tauri -> target
+
+      - run: npm ci
+
+      - name: Production settings
+        shell: bash
+        run: |
+          {
+            echo "VITE_API_URL=${{ vars.VITE_API_URL }}"
+            echo "VITE_STATION_DATA_SOURCE=${{ vars.VITE_STATION_DATA_SOURCE }}"
+            echo "VITE_STATION_API_URL=${{ vars.VITE_STATION_API_URL }}"
+            echo "VITE_STATION_POLL_MS=${{ vars.VITE_STATION_POLL_MS }}"
+            echo "VITE_FIELD_STATION=${{ vars.VITE_FIELD_STATION }}"
+          } > .env.production
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: frontend
+          tagName: station-v__VERSION__
+          releaseName: ZOVIVE Station v__VERSION__
+          releaseBody: Download the installer for your system below. Installed applications update themselves once this release is published.
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: true
+          args: ${{ matrix.args }} ${{ env.SIGNED }}

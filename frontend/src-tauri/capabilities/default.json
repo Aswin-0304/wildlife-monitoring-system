@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The station window may switch itself to and from full screen, close itself after installing an update, check for and install signed updates, and restart after an update; it gets no other native access.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-set-fullscreen",
+    "updater:default",
+    "process:allow-restart",
+    "core:window:allow-destroy"
+  ]
+}

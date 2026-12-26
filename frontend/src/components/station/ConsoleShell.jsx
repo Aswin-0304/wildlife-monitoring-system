@@ -9,6 +9,7 @@ import { useResource } from '../../hooks/useResource.js';
 import { POLL_MS, setViewer, stationSource, usingMockData } from '../../services/stations/index.js';
 import { SCENARIOS, currentScenario, hasMockChanges, resetMockChanges } from '../../services/stations/mockSource.js';
 import Icon from './Icon.jsx';
+import { STATION_APP } from '../../build.js';
 import { ErrorState, ago, productsLabel, useScope } from './parts.jsx';
 import './station.css';
 
@@ -81,7 +82,8 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
       ['detections', 'Detections', 'scan', vision ? at('detections') : '/detections'],
       ['alerts', 'Alerts', 'alert', station ? at('alerts') : '/alerts'],
       ['history', 'Events & history', 'clock', link('/history')],
-      station && allowed(user, 'site-settings') && ['settings-site', 'Site settings', 'settings', at('settings')],
+      // The station application has one Settings page, which links to each base station's site settings.
+      !STATION_APP && station && allowed(user, 'site-settings') && ['settings-site', 'Site settings', 'settings', at('settings')],
     ]],
     ['Infrastructure', [
       ['stations', 'Base stations', 'station', link('/stations')],
@@ -95,13 +97,14 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
     ]],
     ['Workspace', [
       ['analytics', can(user, 'reports') ? 'Analytics & reports' : 'Analytics', 'chart', '/analytics'],
-      can(user, 'accounts') && ['users', 'Users', 'users', '/users'],
-      readsAudit(user) && ['audit', 'Audit log', 'report', '/audit'],
-      admin && ['settings', 'Settings', 'settings', '/settings'],
+      !STATION_APP && can(user, 'accounts') && ['users', 'Users', 'users', '/users'],
+      !STATION_APP && readsAudit(user) && ['audit', 'Audit log', 'report', '/audit'],
+      STATION_APP ? ['station-settings', 'Settings', 'settings', '/settings'] : admin && ['settings', 'Settings', 'settings', '/settings'],
     ]],
   ] : can(user, 'accounts') ? [['Administration', [['users', 'Users', 'users', '/users'], readsAudit(user) && ['audit', 'Audit log', 'report', '/audit']]]] : [];
+  const activeEntry = (key) => page === key || (STATION_APP && key === 'station-settings' && page === 'settings-site');
   const entry = ([key, label, icon, to]) => (to
-    ? <Link key={key} to={to} className={`bs-nav-item ${page === key ? 'is-active' : ''}`} aria-current={page === key ? 'page' : undefined}><Icon name={icon} size={22}/>{label}</Link>
+    ? <Link key={key} to={to} className={`bs-nav-item ${activeEntry(key) ? 'is-active' : ''}`} aria-current={activeEntry(key) ? 'page' : undefined}><Icon name={icon} size={22}/>{label}</Link>
     : <button type="button" key={key} className="bs-nav-item" onClick={() => jump(key)}><Icon name={icon} size={22}/>{label}</button>);
 
   return <div className="bs-app" data-theme={theme}>
@@ -140,7 +143,7 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
           <button type="button" className="bs-icon-button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'Use the light theme' : 'Use the dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'}><Icon name="contrast" size={20}/></button>
           <div className="bs-anchor" data-menu><button type="button" className="bs-avatar" onClick={() => toggle('user')} aria-label="Account" aria-expanded={menu === 'user'}>{(user.username || '?').charAt(0).toUpperCase()}</button>
             {menu === 'user' && <div className="bs-pop"><div className="bs-account"><span className="bs-avatar" aria-hidden="true">{(user.username || '?').charAt(0).toUpperCase()}</span><span><b>{user.username}</b><small>{roleLabel(user.role, user.forests)}{user.email ? ` · ${user.email}` : ''}</small></span></div><hr/>
-              {operational && <><Link to="/cameras">Camera records</Link><Link to="/analytics">{can(user, 'reports') ? 'Analytics & reports' : 'Analytics'}</Link></>}{admin && <Link to="/settings">Settings</Link>}{(operational || admin) && <hr/>}
+              {operational && <><Link to="/cameras">Camera records</Link><Link to="/analytics">{can(user, 'reports') ? 'Analytics & reports' : 'Analytics'}</Link></>}{(admin || STATION_APP) && <Link to="/settings">Settings</Link>}{(operational || admin || STATION_APP) && <hr/>}
               <button type="button" onClick={signOut} disabled={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}<Icon name="logout" size={17}/></button></div>}</div>
         </div>
       </header>
