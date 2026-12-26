@@ -46,7 +46,7 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
   // Browser title and phone bar follow the page and the theme; the sign-in page gets its own back.
   const heading = crumbs.filter(Boolean).at(-1)?.[0];
   useEffect(() => { document.title = heading ? `${heading} · ZOVIVE` : PLAIN_TITLE; return () => { document.title = PLAIN_TITLE; }; }, [heading]);
-  useEffect(() => { barColour(theme === 'dark' ? '#08201a' : '#eff5f1'); return () => barColour(PLAIN_COLOUR); }, [theme]);
+  useEffect(() => { barColour(theme === 'dark' ? '#0b1618' : '#eef4f5'); return () => barColour(PLAIN_COLOUR); }, [theme]);
   // A new page starts at its top, with the keyboard at its content.
   useEffect(() => {
     if (shownPath && shownPath !== location.pathname) { window.scrollTo(0, 0); main.current?.focus({ preventScroll: true }); }

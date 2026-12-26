@@ -74,7 +74,7 @@ export default function LiveMap({ title = 'Map', markers, line = null, lineTone 
     const { L, view } = map.current, [address, credit, maxNativeZoom] = TILES[base];
     let loaded = false;
     setProblem('');
-    const tiles = L.tileLayer(address, { attribution: credit, maxNativeZoom, maxZoom: 19 }).addTo(view);
+    const tiles = L.tileLayer(address, { attribution: credit, maxNativeZoom, maxZoom: 19, className: base === 'map' ? 'is-streets' : '' }).addTo(view);
     tiles.on('tileload', () => { if (!loaded) { loaded = true; setProblem(''); } });
     tiles.on('tileerror', () => { if (!loaded) setProblem('The map background could not be loaded. Positions are still shown.'); });
     return () => { tiles.remove(); };
