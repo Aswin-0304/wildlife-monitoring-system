@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { settingsApi } from '../api.js';
 import { useWorkspaceReady } from '../auth/entry.jsx';
+import { useAsk } from '../components/station/dialog.jsx';
 import Icon from '../components/station/Icon.jsx';
 import { ErrorState, LoadingRows } from '../components/station/parts.jsx';
 import { RecordPage } from '../components/station/records.jsx';
@@ -66,8 +67,9 @@ export default function Settings({ user, onLogout }) {
       setMessage({ ok: false, text: error.message || 'The settings could not be saved. Nothing was changed.' });
     } finally { setBusy(false); }
   };
-  const cancel = () => {
-    if (!window.confirm('Discard your unsaved changes?')) return;
+  const [ask, question] = useAsk();
+  const cancel = async () => {
+    if (!(await ask({ title: 'Discard changes?', text: 'Discard your unsaved changes?', confirm: 'Discard changes' }))) return;
     setForm(pick(saved)); setProblems({}); setMessage(null);
   };
 
@@ -75,8 +77,8 @@ export default function Settings({ user, onLogout }) {
   const number = (key, label, unit, hint) => field(key, label, <span className="bs-unit"><input type="number" inputMode="numeric" min={RANGES[key][0]} max={RANGES[key][1]} step="1" value={form[key]} onChange={set(key, true)} aria-invalid={Boolean(problems[key])}/><i>{unit}</i></span>, hint || `${RANGES[key][0]} to ${RANGES[key][1]} ${unit}`);
   const toggle = (key, label, hint, disabled = false) => <label className="bs-toggle"><input type="checkbox" checked={Boolean(form[key])} onChange={set(key)} disabled={disabled}/><span><b>{label}</b><small>{hint}</small></span></label>;
 
-  return <RecordPage user={user} onLogout={onLogout} page="settings" title="Admin Settings" sub="Company-wide settings for the web application. Each Base Station's own settings are on that station's pages.">
-    {!form ? <section className="bs-panel bs-page-state">{loadError ? <ErrorState error={loadError} title="Settings not available" onRetry={() => setAttempt((value) => value + 1)}/> : <LoadingRows rows={6}/>}</section>
+  return <RecordPage user={user} onLogout={onLogout} page="settings" title="Admin Settings" sub="Company-wide settings for the web application. Each Base Station's own settings are on that station's pages.">{question}
+    {!form ? <section className="bs-panel bs-page-state">{loadError ? <ErrorState guide error={loadError} title="Settings not available" onRetry={() => setAttempt((value) => value + 1)}/> : <LoadingRows rows={6}/>}</section>
       : <form className="bs-settings" onSubmit={save} noValidate>
         {message && <div className={`bs-feedback is-banner ${message.ok ? '' : 'is-error'}`} role={message.ok ? 'status' : 'alert'}>{message.text}<button type="button" aria-label="Close message" onClick={() => setMessage(null)}><Icon name="close" size={16}/></button></div>}
         <fieldset disabled={busy} className="bs-settings-grid">
@@ -109,7 +111,7 @@ export default function Settings({ user, onLogout }) {
         <footer className="bs-settings-bar">
           <span>{dirty ? <b className="bs-unsaved">Unsaved changes</b> : saved.updatedAt ? `Last saved ${formatDateTime(saved.updatedAt)}${saved.updatedBy ? ` by ${saved.updatedBy}` : ''}` : 'Default settings'}</span>
           <button type="button" className="bs-button" onClick={cancel} disabled={!dirty || busy}>Cancel</button>
-          <button type="submit" className="bs-button is-primary" disabled={!dirty || busy}>{busy ? <><span className="bs-spinner" aria-hidden="true"/>Saving…</> : 'Save changes'}</button>
+          <button type="submit" className="bs-button is-primary" aria-busy={Boolean(busy)} disabled={!dirty || busy}>{busy ? 'Saving…' : 'Save changes'}</button>
         </footer>
       </form>}
   </RecordPage>;

@@ -59,7 +59,7 @@ export default function History({ user, onLogout }) {
     {failed && !loading && <div className="bs-stale" role="status">{describeError(failed).title}. Some results may be missing. <button type="button" onClick={() => { events.retry(); alerts.retry(); }}>Try again</button></div>}
     <section className="bs-panel">
       {loading ? (failed ? <ErrorState error={failed} onRetry={() => { events.retry(); alerts.retry(); }}/> : <LoadingRows rows={6}/>)
-        : !shown.length ? <EmptyState title={rows.length ? 'Nothing matches' : 'No events yet'} hint={rows.length ? 'Change or reset the filters.' : 'Sightings, fence events and alerts will appear here.'}/>
+        : !shown.length ? <EmptyState guide title={rows.length ? 'Nothing matches' : 'No events yet'} hint={rows.length ? 'Change or reset the filters.' : 'Sightings, fence events and alerts will appear here.'}/>
         : <><ol className="bs-history">{slice.map((row) => <li key={row.id}>
             {row.type === 'sighting' ? <Thumb url={row.imageUrl}/> : <span className={`bs-history-icon is-${row.type === 'alert' ? (row.severity === 'critical' ? 'bad' : 'warn') : row.type === 'fence-breach' ? 'bad' : 'info'}`}><Icon name={row.type === 'alert' ? 'alert' : 'fence'} size={22}/></span>}
             <div><span className="bs-badge">[{row.source}]</span><b>{summary(row)}</b><small>{[row.stationId && <Link key="s" to={stationLink(row.stationId)}>{row.stationId}</Link>, row.forestName, row.cameraId || row.nodeId].filter(Boolean).reduce((all, part, i) => (i ? [...all, ' · ', part] : [part]), [])}</small></div>

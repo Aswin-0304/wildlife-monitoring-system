@@ -99,6 +99,7 @@ export default function LiveMap({ title = 'Map', markers, line = null, lineTone 
       if (row.to) { const button = make('button', 'bs-button', 'Open'); button.type = 'button'; button.onclick = () => go.current(row.to); body.append(button); }
       const size = row.type === 'station' ? 40 : 32;
       const marker = L.marker([row.location.lat, row.location.lng], { icon: L.divIcon({ html: pin(row), className: '', iconSize: [size, size] }), pinId: row.id, alt: `${row.title}, ${row.status}`, zIndexOffset: row.type === 'station' ? 500 : 0 }).bindPopup(body, { minWidth: 170 }).addTo(layers.current);
+      const spot = marker.getElement(); spot?.setAttribute('aria-label', `${row.title}, ${row.status}`); spot?.setAttribute('title', row.title);
       if (row.id === open) marker.openPopup();
     });
     const ids = placed.map((row) => row.id).join();

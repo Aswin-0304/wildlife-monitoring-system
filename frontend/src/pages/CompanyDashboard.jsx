@@ -31,7 +31,7 @@ export default function CompanyDashboard({ user, onLogout, forestsOnly = false }
   const shell = { user, onLogout, page: forestsOnly ? 'forests' : 'overview', alerts, searchItems, jumps: forestsOnly ? [] : ['map', 'system'], crumbs: forestsOnly ? [['Dashboard', link('/')], ['Forests']] : [['All forests']] };
 
   // With nothing at all to show, one clear message is better than the same one in every panel.
-  if (all.every((panel) => panel.error && !panel.data)) return <ConsoleShell {...shell} alerts={null} jumps={[]}><PageHead title={forestsOnly ? 'Forests' : 'All forests'}/><section className="bs-panel bs-page-state"><ErrorState error={stations.error} onRetry={() => all.forEach((panel) => panel.retry())}/></section></ConsoleShell>;
+  if (all.every((panel) => panel.error && !panel.data)) return <ConsoleShell {...shell} alerts={null} jumps={[]}><PageHead title={forestsOnly ? 'Forests' : 'All forests'}/><section className="bs-panel bs-page-state"><ErrorState guide error={stations.error} onRetry={() => all.forEach((panel) => panel.retry())}/></section></ConsoleShell>;
 
   const forestList = <section className="bs-panel" id="forests"><div className="bs-panel-head"><h2>Forests</h2></div><Resource resource={overview} what="Forests" isEmpty={(data) => !data.forests.length} empty={{ title: 'No forests yet', hint: 'Forests will appear here once they are created.' }}>{(data) => <ul className="bs-rows">{data.forests.map((forest) => {
         const own = rows.filter((row) => row.forestId === forest.id), down = own.length - online(own), open = alerts.data ? newestAlerts(alerts.data).filter((row) => own.some((item) => item.id === row.stationId)).length : null;

@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { recordActivity } from '../../api.js';
 import { allowed } from '../../auth/roles.js';
 import { useResource } from '../../hooks/useResource.js';
 import { explain } from '../../services/stations/errors.js';
 import { POLL_MS, stationSource, usingMockData } from '../../services/stations/index.js';
 import { formatDate, formatDateTime } from '../../settings/workspace.js';
+import { ConfirmDialog } from './dialog.jsx';
 import Icon from './Icon.jsx';
-import { EmptyState, PRODUCT_NAMES, Resource, Signal, StationStatus, Status, ago, uptime } from './parts.jsx';
+import { DataTable, EmptyState, PRODUCT_NAMES, Resource, Signal, StationStatus, Status, ago, uptime } from './parts.jsx';
 
 /*
  * Fleet provisioning, as seen from the screens (Base Stations page and the station application). The screens show the
@@ -34,23 +35,6 @@ export function CertificateStatus({ status, expiresAt }) {
 const Connection = ({ value }) => { const [word, tone] = CONNECTION[value] || CONNECTION.unknown; return <Status tone={tone}>{word}</Status>; };
 /** Marks a panel whose figures are sample data, so nobody mistakes them for the field. */
 export const SampleChip = ({ always = false, why }) => ((always || usingMockData) ? <span className="bs-chip is-mock" title={why}>Sample data</span> : null);
-
-/** A confirmation dialog for destructive or security-sensitive actions. */
-export function ConfirmDialog({ title, confirmLabel, danger = true, busy, error, onConfirm, onClose, children, disabled = false }) {
-  const box = useRef(null);
-  useEffect(() => {
-    const dialog = box.current, opener = document.activeElement;
-    dialog.showModal();
-    return () => { if (dialog.open) dialog.close(); opener?.focus?.(); };
-  }, []);
-  return <dialog ref={box} className="bs-modal" aria-label={title} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
-    <header><h2>{title}</h2><button type="button" className="bs-icon-button" aria-label="Close" onClick={onClose} disabled={busy}><Icon name="close" size={18}/></button></header>
-    <form className="bs-confirm" onSubmit={(event) => { event.preventDefault(); onConfirm(); }}>{children}
-      {error && <div className="bs-feedback is-error" role="alert">{error}</div>}
-      <footer><button type="button" className="bs-button" onClick={onClose} disabled={busy}>Cancel</button>
-        <button type="submit" className={`bs-button ${danger ? 'is-danger' : 'is-primary'}`} disabled={busy || disabled}>{busy ? 'Working…' : confirmLabel}</button></footer></form>
-  </dialog>;
-}
 
 const ACTIONS = {
   blocked: { label: 'Block', title: (row) => `Block ${row.id}?`, confirm: 'Block device',
@@ -97,7 +81,7 @@ export function DeviceInventory({ user, stationId, devices }) {
       <label>State<select value={state} onChange={(event) => setState(event.target.value)}><option value="">All states</option>{Object.entries(DEVICE_STATE).map(([key, [word]]) => <option key={key} value={key}>{word}</option>)}</select></label>
     </div>}
     <Resource resource={devices} what="Devices" rows={4} isEmpty={() => !all.length} empty={{ title: 'No devices at this station', hint: 'Vision and Fence Nodes appear here once they register through this base station.' }}>{() => (shown.length
-      ? <div className="bs-table-wrap"><table className="bs-table bs-fleet-table">
+      ? <DataTable className="bs-fleet-table">
         <thead><tr><th>Device</th><th>Type</th><th>Registration</th><th>Certificate</th><th>Connection</th><th>Last seen</th><th aria-label="Details"/></tr></thead>
         <tbody>{shown.map((row) => { const [word, tone] = DEVICE_STATE[row.registry] || DEVICE_STATE.active; return <tr key={row.key} className={open === row.key ? 'is-open' : ''}>
           <td><b>{row.id}</b>{row.serial && <small>Serial {row.serial}</small>}</td>
@@ -106,8 +90,8 @@ export function DeviceInventory({ user, stationId, devices }) {
           <td><CertificateStatus status={row.certificateStatus} expiresAt={row.certificateExpiresAt}/></td>
           <td><Connection value={row.connection}/></td>
           <td>{ago(row.lastSeenAt) || '—'}</td>
-          <td><button type="button" className="bs-button is-small" aria-expanded={open === row.key} onClick={() => setOpen(open === row.key ? null : row.key)}>{open === row.key ? 'Close' : 'Details'}</button></td>
-        </tr>; })}</tbody></table></div>
+          <td><button type="button" className="bs-button is-small" aria-expanded={open === row.key} aria-label={`${open === row.key ? 'Close' : 'Details'}, ${row.id}`} onClick={() => setOpen(open === row.key ? null : row.key)}>{open === row.key ? 'Close' : 'Details'}</button></td>
+        </tr>; })}</tbody></DataTable>
       : <EmptyState title="No device matches" hint="Change the search or the filters."/>)}</Resource>
 
     {chosen && <aside className="bs-device-panel" aria-label={`Device ${chosen.id}`}>
@@ -192,9 +176,9 @@ export function OnboardingPanel({ stationId }) {
           {row.failure.hint && <p>{row.failure.hint}</p>}{row.failure.at && <small>{formatDateTime(row.failure.at)}</small>}</div>}
       </li>)}</ul> : <p className="bs-settings-note">No device is registering at the moment.</p>}
       <h3 className="bs-sub-title">Registered devices <span className="is-muted">({settled.length})</span></h3>
-      {settled.length > 0 && <div className="bs-table-wrap"><table className="bs-table bs-fleet-table"><thead><tr><th>Device</th><th>Type</th><th>Certificate</th><th>Connection</th><th>Last seen</th></tr></thead>
+      {settled.length > 0 && <DataTable className="bs-fleet-table"><thead><tr><th>Device</th><th>Type</th><th>Certificate</th><th>Connection</th><th>Last seen</th></tr></thead>
         <tbody>{settled.map((row) => <tr key={row.id}><td><b>{row.id}</b>{row.serial && <small>Serial {row.serial}</small>}</td><td>{row.product === 'fence' ? 'Fence Node' : 'Vision Node'}</td>
-          <td><CertificateStatus status={row.certificateStatus}/></td><td><Connection value={row.connection}/></td><td>{ago(row.lastSeenAt) || '—'}</td></tr>)}</tbody></table></div>}
+          <td><CertificateStatus status={row.certificateStatus}/></td><td><Connection value={row.connection}/></td><td>{ago(row.lastSeenAt) || '—'}</td></tr>)}</tbody></DataTable>}
     </>}</Resource>
   </section>;
 }

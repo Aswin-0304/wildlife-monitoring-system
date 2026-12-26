@@ -4,7 +4,7 @@ import { BASE, usersApi } from '../api.js';
 import { useWorkspaceReady } from '../auth/entry.jsx';
 import { allowed, roleLabel } from '../auth/roles.js';
 import { RecordPage } from '../components/station/records.jsx';
-import { Resource, Status, productsLabel, useScope } from '../components/station/parts.jsx';
+import { DataTable, Resource, Status, productsLabel, useScope } from '../components/station/parts.jsx';
 import { appVersion, checkForUpdate, inDesktopApp, installUpdate, prefersFullscreen, setFullscreen } from '../desktop.js';
 import { useResource } from '../hooks/useResource.js';
 import { explain } from '../services/stations/errors.js';
@@ -27,11 +27,11 @@ export default function StationSettings({ user, onLogout }) {
     <section className="bs-panel"><div className="bs-panel-head"><h2>Base station settings</h2></div>
       {!canEditSites && <p className="bs-settings-note">Your Forest Admin has not given you the Site settings permission, so you can see your base stations but not change their settings.</p>}
       <Resource resource={stations} what="Base stations" rows={3} empty={{ title: 'No base stations', text: 'None of your forests has a base station yet.' }}>
-        {(rows) => <div className="bs-table-wrap"><table className="bs-table"><thead><tr><th>Base station</th><th>Forest</th><th>Products</th><th>Status</th><th aria-label="Open"/></tr></thead>
+        {(rows) => <DataTable><thead><tr><th>Base station</th><th>Forest</th><th>Products</th><th>Status</th><th aria-label="Open"/></tr></thead>
           <tbody>{rows.map((row) => { const [label, tone] = STATUS[row.status] || STATUS.unknown; return <tr key={row.id}>
             <td><b>{row.name || row.id}</b></td><td>{row.forestName || row.forestId || '—'}</td><td>{productsLabel(row.products) || '—'}</td><td><Status tone={tone}>{label}</Status></td>
             <td>{canEditSites ? <Link className="bs-button is-small" to={stationLink(row.id, {}, 'settings')}>Site settings</Link> : <Link className="bs-button is-small" to={stationLink(row.id, {})}>Open</Link>}</td>
-          </tr>; })}</tbody></table></div>}
+          </tr>; })}</tbody></DataTable>}
       </Resource>
     </section>
     <AppPreferences/>
@@ -67,7 +67,7 @@ function Account({ user, onLogout }) {
       <label>Current password<input type="password" autoComplete="current-password" required {...field('current')}/></label>
       <label>New password<input type="password" autoComplete="new-password" minLength="16" required {...field('next')}/></label>
       <label>New password again<input type="password" autoComplete="new-password" minLength="16" required {...field('again')}/></label>
-      <div className="bs-form-actions"><button type="submit" className="bs-button is-primary" disabled={busy}>{busy ? 'Saving…' : 'Save new password'}</button></div>
+      <div className="bs-form-actions"><button type="submit" className="bs-button is-primary" aria-busy={Boolean(busy)} disabled={busy}>{busy ? 'Saving…' : 'Save new password'}</button></div>
     </form>}
   </section>;
 }

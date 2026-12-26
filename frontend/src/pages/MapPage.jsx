@@ -26,7 +26,7 @@ export default function MapPage({ user, onLogout }) {
 
   return <ConsoleShell user={user} onLogout={onLogout} page="map-page" alerts={alerts} searchItems={searchItems} crumbs={[['Dashboard', link('/')], ['Map']]}>
     <PageHead title="Map" sub="Where every base station is and how it is doing. Open a station from its pin.">{stations.loadedAt && <span>Updated {ago(new Date(stations.loadedAt).toISOString())}</span>}</PageHead>
-    {stations.data === null && !stations.loading ? <section className="bs-panel bs-page-state"><ErrorState error={stations.error} title="Stations not available" onRetry={stations.retry}/></section> : <>
+    {stations.data === null && !stations.loading ? <section className="bs-panel bs-page-state"><ErrorState guide error={stations.error} title="Stations not available" onRetry={stations.retry}/></section> : <>
       {rows.length > 0 && <div className="bs-map-filters">
         {forests.length > 1 && <label>Forest<select value={forest} onChange={(event) => setForest(event.target.value)}><option value="">All forests</option>{forests.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>}
         <label>Product<select value={product} onChange={(event) => setProduct(event.target.value)}><option value="">All</option><option value="vision">Vision</option><option value="fence">Fence</option></select></label>

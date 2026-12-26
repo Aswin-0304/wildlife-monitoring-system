@@ -38,7 +38,7 @@ function Station({ id, ...rest }) {
 
 function NoForestData({ user, onLogout }) {
   useWorkspaceReady(true);
-  return <ConsoleShell user={user} onLogout={onLogout} crumbs={[['Dashboard']]}><PageHead title="Dashboard"/><section className="bs-panel bs-page-state"><EmptyState title="No forest data for this account" hint="Your role manages Executive Admin accounts only. Forests, cameras, fences and live video belong to the Executive Admin."/></section></ConsoleShell>;
+  return <ConsoleShell user={user} onLogout={onLogout} crumbs={[['Dashboard']]}><PageHead title="Dashboard"/><section className="bs-panel bs-page-state"><EmptyState guide title="No forest data for this account" hint="Your role manages Executive Admin accounts only. Forests, cameras, fences and live video belong to the Executive Admin."/></section></ConsoleShell>;
 }
 
 function FirstStation({ user, onLogout }) {
@@ -48,7 +48,7 @@ function FirstStation({ user, onLogout }) {
   useWorkspaceReady(!id && Boolean(stations.data || stations.error), !stations.error);
   if (id) return <Station id={id} home user={user} onLogout={onLogout}/>;
   return <ConsoleShell user={user} onLogout={onLogout} page="overview" crumbs={[['Dashboard']]}><PageHead title="Dashboard"/><section className="bs-panel bs-page-state">
-    {stations.error ? <ErrorState error={stations.error} onRetry={stations.retry}/> : stations.data ? <EmptyState title="No base stations yet" hint="Base stations in your forests will appear here."/> : <LoadingRows rows={6}/>}
+    {stations.error ? <ErrorState guide error={stations.error} onRetry={stations.retry}/> : stations.data ? <EmptyState guide title="No base stations yet" hint="Base stations in your forests will appear here."/> : <LoadingRows rows={6}/>}
   </section></ConsoleShell>;
 }
 
@@ -96,7 +96,7 @@ function StationDashboard({ id, section, scope, home, user, onLogout }) {
   const shell = { user, onLogout, page: section === 'settings' ? 'settings-site' : section || 'overview', station: info ? { id: info.id, products } : null, stationHome: home, products, alerts: products.length ? shownAlerts : null, searchItems, crumbs, jumps: products.length && !section ? ['nodes', 'map', 'system'] : [] };
 
   if (!info) return <ConsoleShell {...shell}><PageHead title={station.loading ? 'Base station' : 'Base station not available'}/><section className="bs-panel bs-page-state">
-    {station.loading ? <LoadingRows rows={6}/> : <ErrorState error={station.error} title={station.error?.kind === 'not-found' ? `Base station ${id} was not found` : undefined} onRetry={station.retry}><Link className="bs-button" to={link('/stations')}>All base stations</Link></ErrorState>}
+    {station.loading ? <LoadingRows rows={6}/> : <ErrorState guide error={station.error} title={station.error?.kind === 'not-found' ? `Base station ${id} was not found` : undefined} onRetry={station.retry}><Link className="bs-button" to={link('/stations')}>All base stations</Link></ErrorState>}
   </section></ConsoleShell>;
 
   if (section && (!available.includes(section) || (section === 'settings' && !allowed(user, 'site-settings')))) return <Navigate to={open()} replace/>;
@@ -133,7 +133,7 @@ function StationDashboard({ id, section, scope, home, user, onLogout }) {
     {offline && <div className="bs-banner" role="alert"><Icon name="antenna" size={26}/><div><b>This base station is offline</b><span>Showing the last data it sent{ago(info.lastSyncAt) ? `, ${ago(info.lastSyncAt)}` : ''}. Live video is not available.</span></div></div>}
     {station.error && <div className="bs-stale" role="status">{describeError(station.error).title}. Station details may be out of date. <button type="button" onClick={station.retry}>Try again</button></div>}
 
-    {!products.length ? <section className="bs-panel bs-page-state"><EmptyState title="No products on this base station" hint="It has neither Zovive Vision nor Zovive Fence, so there is nothing to show."/></section>
+    {!products.length ? <section className="bs-panel bs-page-state"><EmptyState guide title="No products on this base station" hint="It has neither Zovive Vision nor Zovive Fence, so there is nothing to show."/></section>
     : section === 'cameras' ? <><Cameras resource={cameras} streams={streams} offline={offline} latest={latest} full/><VisionNodes resource={visionNodes} {...nodeActions}/></>
     : section === 'live' ? <div className="bs-watch"><Cameras resource={cameras} streams={streams} offline={offline} latest={latest} full focus={focus} onFocus={focusCamera}/>
       <Ticker rows={detections.data?.items.map((item) => ({ ...item, stationId: info.id }))} resource={detections} onFocus={(item) => item.cameraId && focusCamera(item.cameraId)}/></div>
@@ -275,7 +275,7 @@ function FlagToSite({ node, station, onChanged }) {
     } catch (error) { setNote(explain(error)); }
     finally { setBusy(false); }
   };
-  return <span className="bs-flag-site"><button type="button" className="bs-button is-small" disabled={busy} onClick={flag}><Icon name="wrench" size={14}/>{busy ? 'Flagging…' : 'Flag to site'}</button>{note && <small className="is-bad" role="alert">{note}</small>}</span>;
+  return <span className="bs-flag-site"><button type="button" className="bs-button is-small" aria-busy={Boolean(busy)} disabled={busy} onClick={flag}><Icon name="wrench" size={14}/>{busy ? 'Flagging…' : 'Flag to site'}</button>{note && <small className="is-bad" role="alert">{note}</small>}</span>;
 }
 
 /** FR-DSH-024 to 027: station computer, fence, cameras and network. */

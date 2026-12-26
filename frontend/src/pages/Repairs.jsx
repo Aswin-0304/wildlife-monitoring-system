@@ -65,7 +65,7 @@ export default function Repairs({ user, onLogout }) {
         <label>Severity<select value={form.severity} onChange={(event) => setForm({ ...form, severity: event.target.value })}>{Object.entries(SEVERITY).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></label>
         <label className="is-wide">What needs doing<input required maxLength="120" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="e.g. Replace the broken insulator"/></label>
         <label className="is-wide">Notes<textarea maxLength="500" rows="2" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} placeholder="Optional"/></label>
-        <div className="bs-form-actions"><button type="submit" className="bs-button is-primary" disabled={busy || !form.stationId || !form.product || !form.title.trim()}>{busy ? 'Saving…' : 'Open repair'}</button><button type="button" className="bs-button" onClick={() => { setCreating(false); setForm(NEW); }}>Cancel</button></div>
+        <div className="bs-form-actions"><button type="submit" className="bs-button is-primary" aria-busy={Boolean(busy)} disabled={busy || !form.stationId || !form.product || !form.title.trim()}>{busy ? 'Saving…' : 'Open repair'}</button><button type="button" className="bs-button" onClick={() => { setCreating(false); setForm(NEW); }}>Cancel</button></div>
       </form></section>}
     <section className="bs-panel"><div className="bs-panel-head"><h2>Repair list</h2>{repairs.data && <span className="is-muted" role="status">Showing {shown.length} of {rows.length}</span>}</div>
     {rows.length > 0 && <div className="bs-filters bs-history-filters">
@@ -77,14 +77,14 @@ export default function Repairs({ user, onLogout }) {
       <label>Updated from<input type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)}/></label>
       <label>Updated to<input type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)}/></label>
       <button type="button" className="bs-button" disabled={!filtered} onClick={() => { setWords(''); setProduct(''); setStage('unfinished'); setSite(''); setComponent(''); setFrom(''); setTo(''); }}>Reset filters</button></div>}
-    <Resource resource={repairs} what="Repairs" empty={{ title: 'No repairs yet', hint: 'Repair work for cameras and fences will appear here.' }}>{() => (shown.length ? <ul className="bs-station-list bs-repairs">{shown.map((row) => <li key={row.id} className={editing === row.id ? 'is-open' : ''}>
+    <Resource resource={repairs} guide what="Repairs" empty={{ title: 'No repairs yet', hint: 'Repair work for cameras and fences will appear here.' }}>{() => (shown.length ? <ul className="bs-station-list bs-repairs">{shown.map((row) => <li key={row.id} className={editing === row.id ? 'is-open' : ''}>
       <span><b>{row.id}</b><small>{SEVERITY[row.severity] ? `${SEVERITY[row.severity]} severity` : 'Severity not available'}</small></span>
       <span><b>{row.title}</b><small>{[HARDWARE[row.hardware], row.unitId, row.source === 'flag' && 'Flagged to site'].filter(Boolean).join(' · ')}</small></span>
       <span>{row.stationId ? <Link to={stationLink(row.stationId)}><b>{row.stationId}</b></Link> : 'Station not available'}<small>{row.forestName || 'Forest not available'}</small></span>
       <span>{PRODUCT_NAMES[row.product] || 'Product not available'}</span>
       <span><Status tone={STAGES[row.status][1]}>{STAGES[row.status][0]}</Status><small>Updated {ago(row.updatedAt) || 'time not available'}</small></span>
       <span>{row.technician ? <><b>{row.technician}</b><small>{[row.technicianPhone, row.technicianTeam].filter(Boolean).join(' · ')}</small></> : 'Unassigned / Pending Admin Dispatch'}
-        {canManage && <button type="button" className="bs-button is-small" aria-expanded={editing === row.id} onClick={() => { setEditing(editing === row.id ? null : row.id); setMessage(null); }}>{editing === row.id ? 'Close' : 'Update'}</button>}</span>
+        {canManage && <button type="button" className="bs-button is-small" aria-expanded={editing === row.id} aria-label={`${editing === row.id ? 'Close' : 'Update'} ${row.id}`} onClick={() => { setEditing(editing === row.id ? null : row.id); setMessage(null); }}>{editing === row.id ? 'Close' : 'Update'}</button>}</span>
       {editing === row.id && <RepairEditor row={row} canAssign={canAssign} forest={forestOf(row.stationId)} onDone={(text) => { setEditing(null); setMessage({ ok: true, text }); repairs.retry(); }} onError={(text) => setMessage({ ok: false, text })}/>}
     </li>)}</ul>
       : <EmptyState title="No repair matches" hint="Change the search or the filters."/>)}</Resource>
@@ -125,6 +125,6 @@ function RepairEditor({ row, canAssign, forest, onDone, onError }) {
     </> : <p className="bs-settings-note">Only a Forest Admin or the Executive Admin can assign the technician.</p>}
     <label className="is-wide">Notes<textarea rows="2" maxLength="500" value={notes} onChange={(event) => setNotes(event.target.value)}/></label>
     <p className="bs-settings-note is-wide">Opened {formatDateTime(row.createdAt) || 'time not available'}{row.createdBy ? ` by ${row.createdBy}` : ''}.</p>
-    <div className="bs-form-actions"><button type="submit" className="bs-button is-primary" disabled={busy || needsTechnician || Boolean(phoneBad)}>{busy ? 'Saving…' : 'Save'}</button></div>
+    <div className="bs-form-actions"><button type="submit" className="bs-button is-primary" aria-busy={Boolean(busy)} disabled={busy || needsTechnician || Boolean(phoneBad)}>{busy ? 'Saving…' : 'Save'}</button></div>
   </form>;
 }

@@ -135,10 +135,10 @@ export function CameraTile({ camera, stream = {}, streams, offline, detection, s
     <BoxOverlay media={media} tracks={stream.tracks}/>
     <div className="bs-tile-live">{focus}<button type="button" className="bs-button" onClick={() => streams.keep(key)}>Keep watching</button><button type="button" className="bs-button" onClick={() => streams.stop(key)}><Icon name="stop" size={16}/>Stop live</button></div></>;
   else body = <>{image ? <><img ref={media} src={image} alt={`Latest picture from ${camera.id}`} onError={() => setBadImage(image)}/><BoxOverlay media={media} boxes={camera.snapshotBoxes}/></> : !note && <div className="bs-tile-state is-behind"><Icon name="camera" size={30}/><span>No picture available</span></div>}
-    <div className={`bs-tile-action ${image ? 'is-dim' : ''}`}>{note && <span role={stream.error ? 'alert' : 'status'}><b>{note}</b></span>}<span className="bs-tile-buttons"><button type="button" className="bs-button" disabled={stream.busy} aria-label={`Go live, ${station ? `${station} ` : ''}${camera.id}`} onClick={() => streams.start(camera)}><Icon name="play" size={18}/>{stream.busy ? 'Connecting…' : stream.error ? 'Try again' : 'Go live'}</button>{focus}</span></div></>;
+    <div className={`bs-tile-action ${image ? 'is-dim' : ''}`}>{note && <span role={stream.error ? 'alert' : 'status'}><b>{note}</b></span>}<span className="bs-tile-buttons"><button type="button" className="bs-button" aria-busy={Boolean(stream.busy)} disabled={stream.busy} aria-label={`Go live, ${station ? `${station} ` : ''}${camera.id}`} onClick={() => streams.start(camera)}><Icon name="play" size={18}/>{stream.busy ? 'Connecting…' : stream.error ? 'Try again' : 'Go live'}</button>{focus}</span></div></>;
   return <article className={`bs-tile ${detection ? 'is-detected' : ''} ${focused ? 'is-focused' : ''}`} data-camera={key}>{body}
     <div className="bs-tags">{live ? <><b className="is-live">LIVE</b><Countdown until={stream.until} onEnd={() => streams.stop(key, true)}/></> : online && image && <b>Snapshot{ago(camera.snapshotAt) ? ` · ${ago(camera.snapshotAt)}` : ''}</b>}{detection && <b className="is-detection">{detection.species} detected</b>}</div>
-    <footer><span>{station ? `${station} · ` : ''}{camera.id} · {camera.name || 'Name not available'}</span><Signal level={online ? camera.signal : 0}/></footer></article>;
+    <footer><span title={`${station ? `${station} · ` : ''}${camera.id} · ${camera.name || ''}`}>{station ? `${station} · ` : ''}{camera.id} · {camera.name || 'Name not available'}</span><Signal level={online ? camera.signal : 0}/></footer></article>;
 }
 
 
@@ -154,10 +154,10 @@ export function Ticker({ rows, resource, onFocus, several = false, limit = 30 })
       : <ol>{shown.map((item) => {
         const done = item.review;
         return <li key={`${item.stationId}/${item.id}`}>
-          <div className="bs-ticker-row"><Thumb url={item.imageUrl}/><span><b>{done?.status === 'corrected' ? done.species : item.species}</b><small>{[several && (item.stationName || item.stationId), item.cameraId].filter(Boolean).join(' · ') || 'Unknown camera'}</small></span>
+          <div className="bs-ticker-row"><Thumb url={item.imageUrl}/><span><b>{done?.status === 'corrected' ? done.species : item.species}</b><small title={[several && (item.stationName || item.stationId), item.cameraId].filter(Boolean).join(' · ')}>{[several && (item.stationName || item.stationId), item.cameraId].filter(Boolean).join(' · ') || 'Unknown camera'}</small></span>
             <span><em>{item.confidence === null ? '—' : `${Math.round(item.confidence)}%`}</em><time dateTime={item.detectedAt || undefined}>{clock(item.detectedAt) || '—'}</time></span></div>
           {done && <p className={`bs-review is-${done.status}`}>{done.status === 'confirmed' ? 'Confirmed' : `Corrected from ${item.species}`}{done.by ? ` by ${done.by}` : ''}</p>}
-          {onFocus && <div className="bs-ticker-actions"><button type="button" className="bs-button is-small" onClick={() => onFocus(item)}><Icon name="expand" size={14}/>Focus cam</button></div>}
+          {onFocus && <div className="bs-ticker-actions"><button type="button" className="bs-button is-small" aria-label={`Focus cam ${item.cameraId || ''}, ${item.species}`} onClick={() => onFocus(item)}><Icon name="expand" size={14}/>Focus cam</button></div>}
         </li>; })}</ol>}
   </section>;
 }

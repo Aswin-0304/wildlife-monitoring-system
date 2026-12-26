@@ -5,7 +5,7 @@ import { STATION_APP } from '../build.js';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
 import { CertificateStatus, OnboardingPanel, REGISTRATION, RegistrationStatus, SampleChip, StationDetails } from '../components/station/fleet.jsx';
 import Icon from '../components/station/Icon.jsx';
-import { EmptyState, ErrorState, PageHead, Resource, Signal, Stat, StationStatus, ago, useScope } from '../components/station/parts.jsx';
+import { DataTable, EmptyState, ErrorState, PageHead, Resource, Signal, Stat, StationStatus, ago, useScope } from '../components/station/parts.jsx';
 import { useResource } from '../hooks/useResource.js';
 import { POLL_MS, setViewer, stationSource } from '../services/stations/index.js';
 
@@ -42,7 +42,7 @@ export default function BaseStations({ user, onLogout }) {
       {open ? <StationStatus status={open.status} chip/> : stations.data && <span className={`bs-chip is-${figures.data.online === rows.length ? 'ok' : 'warn'}`}>{figures.data.online} of {rows.length} online</span>}</PageHead>
 
     {openId ? (open ? <StationDetails user={user} station={open} devices={devices} onBack={() => set('station', '')}>{STATION_APP && <OnboardingPanel stationId={open.id}/>}</StationDetails>
-      : stations.data ? <section className="bs-panel"><EmptyState title="Base station not found" hint="It may have been retired, or it is not in your forests."/><div className="bs-state-actions bs-clear"><button type="button" className="bs-button" onClick={() => set('station', '')}>All base stations</button></div></section>
+      : stations.data ? <section className="bs-panel"><EmptyState guide title="Base station not found" hint="It may have been retired, or it is not in your forests."/><div className="bs-state-actions bs-clear"><button type="button" className="bs-button" onClick={() => set('station', '')}>All base stations</button></div></section>
       : stations.error ? <section className="bs-panel"><ErrorState error={stations.error} onRetry={stations.retry}/></section> : <section className="bs-panel"><p className="bs-settings-note" role="status">Loading…</p></section>)
     : <>
       <div className="bs-stats">
@@ -59,7 +59,7 @@ export default function BaseStations({ user, onLogout }) {
           <label>Status<select value={filter('status')} onChange={(event) => set('status', event.target.value)}><option value="">Any status</option><option value="online">Online</option><option value="offline">Offline</option><option value="unknown">Unknown</option></select></label>
           <label>Registration<select value={filter('registration')} onChange={(event) => set('registration', event.target.value)}><option value="">Any registration</option>{Object.entries(REGISTRATION).filter(([key]) => key !== 'unknown').map(([key, [word]]) => <option key={key} value={key}>{word}</option>)}</select></label>
         </div>}
-        <Resource resource={stations} what="Base stations" empty={{ title: 'No base stations yet', hint: 'Base stations you can access will appear here.' }}>{() => (shown.length ? <div className="bs-table-wrap"><table className="bs-table bs-fleet-table">
+        <Resource resource={stations} guide what="Base stations" empty={{ title: 'No base stations yet', hint: 'Base stations you can access will appear here.' }}>{() => (shown.length ? <DataTable className="bs-fleet-table">
           <thead><tr><th>Base station</th><th>Forest</th><th>Registration</th><th>Certificate</th><th>Connected nodes</th><th>Status</th><th aria-label="Open"/></tr></thead>
           <tbody>{shown.map((row) => { const vision = nodes(row.id, 'vision'), fence = nodes(row.id, 'fence'), on = (list) => list.filter((item) => item.connection === 'connected').length;
             return <tr key={row.id}>
@@ -69,10 +69,10 @@ export default function BaseStations({ user, onLogout }) {
               <td><CertificateStatus status={row.registration?.certificate?.status} expiresAt={row.registration?.certificate?.expiresAt}/></td>
               <td>{devices.data ? <span className="bs-node-counts">{row.products.includes('vision') && <small>Vision {on(vision)}/{vision.length}</small>}{row.products.includes('fence') && <small>Fence {on(fence)}/{fence.length}</small>}</span> : '…'}</td>
               <td><StationStatus status={row.status}/><small>Last seen: {ago(row.lastSyncAt) || 'not available'}</small><Signal level={row.signal}/></td>
-              <td><span className="bs-row-actions bs-fleet-actions"><button type="button" className="bs-button is-small" onClick={() => set('station', row.id)}>Details</button>
-                {row.registration?.status !== 'pending' && <>{row.products.includes('vision') && <Link className="bs-button is-small" to={stationLink(row.id, { view: 'vision' })}><Icon name="eye" size={15}/>Open Vision</Link>}
-                  {row.products.includes('fence') && <Link className="bs-button is-small" to={stationLink(row.id, { view: 'fence' })}><Icon name="fence" size={15}/>Open Fence</Link>}</>}</span></td>
-            </tr>; })}</tbody></table></div>
+              <td><span className="bs-row-actions bs-fleet-actions"><button type="button" className="bs-button is-small" aria-label={`Details, ${row.name || row.id}`} onClick={() => set('station', row.id)}>Details</button>
+                {row.registration?.status !== 'pending' && <>{row.products.includes('vision') && <Link className="bs-button is-small" aria-label={`Open Vision, ${row.name || row.id}`} to={stationLink(row.id, { view: 'vision' })}><Icon name="eye" size={15}/>Open Vision</Link>}
+                  {row.products.includes('fence') && <Link className="bs-button is-small" aria-label={`Open Fence, ${row.name || row.id}`} to={stationLink(row.id, { view: 'fence' })}><Icon name="fence" size={15}/>Open Fence</Link>}</>}</span></td>
+            </tr>; })}</tbody></DataTable>
           : <div><EmptyState title="No station matches" hint="Change the search or the filters."/><div className="bs-state-actions bs-clear"><button type="button" className="bs-button" onClick={clear}>Clear filters</button></div></div>)}</Resource>
       </section>
     </>}
