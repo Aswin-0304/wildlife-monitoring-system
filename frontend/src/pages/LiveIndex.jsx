@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useWorkspaceReady } from '../auth/entry.jsx';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
 import Icon from '../components/station/Icon.jsx';
-import { allowed } from '../auth/roles.js';
 import { CameraTile, Ticker, recentByCamera, useStreams } from '../components/station/live.jsx';
 import { EmptyState, ErrorState, LoadingRows, PageHead, useNow, useScope } from '../components/station/parts.jsx';
 import { useResource } from '../hooks/useResource.js';
@@ -67,8 +66,8 @@ export default function LiveIndex({ user, onLogout }) {
   return <ConsoleShell user={user} onLogout={onLogout} page="live" crumbs={[['Dashboard', link('/')], ['Live monitoring']]}>
     <PageHead title="Live monitoring" sub="Every camera you may watch, on one screen. Live video stops by itself after the site's timeout without activity (5 minutes unless changed).">
       {stations.data && <span className="bs-chip is-info" aria-live="polite">{streams.count} live {streams.count === 1 ? 'stream' : 'streams'}</span>}</PageHead>
-    {stations.data === null ? <section className="bs-panel bs-page-state">{stations.loading ? <LoadingRows rows={4}/> : <ErrorState error={stations.error} onRetry={stations.retry}/>}</section>
-      : !vision.length ? <section className="bs-panel bs-page-state"><EmptyState title="No camera stations" hint="None of your base stations has Zovive Vision, so there is no video to watch."/></section>
+    {stations.data === null ? <section className="bs-panel bs-page-state">{stations.loading ? <LoadingRows rows={4}/> : <ErrorState guide error={stations.error} onRetry={stations.retry}/>}</section>
+      : !vision.length ? <section className="bs-panel bs-page-state"><EmptyState guide title="No camera stations" hint="None of your base stations has Zovive Vision, so there is no video to watch."/></section>
       : <>
         <div className="bs-map-filters bs-wall-bar">
           {forests.length > 1 && <label>Forest<select value={forest} onChange={(event) => { setForest(event.target.value); setStationId('all'); }}><option value="all">All forests</option>{forests.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>}
@@ -91,7 +90,7 @@ export default function LiveIndex({ user, onLogout }) {
               : <div className={`bs-cameras bs-wall is-${layout} ${focus && shown.some((camera) => camera.key === focus) ? 'has-focus' : ''}`}>{shown.map((camera) => <CameraTile key={camera.key} camera={camera} station={chosen.length > 1 ? camera.stationName : null}
                   stream={streams.state[camera.key]} streams={streams} offline={offlineStations.has(camera.stationId)} detection={latest[camera.key]} focused={focus === camera.key} onFocus={onFocus}/>)}</div>}
           </section>
-          <Ticker rows={detections.data?.rows} resource={detections} onFocus={showCamera} several={chosen.length > 1} canVerify={allowed(user, 'verify')} forestOf={(item) => forestOfStation(item.stationId)}/>
+          <Ticker rows={detections.data?.rows} resource={detections} user={user} forestOf={forestOfStation} onFocus={showCamera} several={chosen.length > 1}/>
         </div>
       </>}
   </ConsoleShell>;

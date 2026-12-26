@@ -2,18 +2,24 @@ import { useWorkspace } from '../../settings/workspace.js';
 import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/work-sans';
 import '@fontsource/inter/800.css';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { allowed, can, readsAudit, roleLabel } from '../../auth/roles.js';
 import { useResource } from '../../hooks/useResource.js';
 import { POLL_MS, setViewer, stationSource, usingMockData } from '../../services/stations/index.js';
-import { SCENARIOS, currentScenario, hasMockChanges, resetMockChanges } from '../../services/stations/mockSource.js';
+import { SCENARIOS, currentScenario, hasMockChanges, resetMockChanges } from '../../services/stations/mock/mockSource.js';
+import { useAsk } from './dialog.jsx';
 import Icon from './Icon.jsx';
+import { STATION_APP } from '../../build.js';
 import { ErrorState, ago, productsLabel, useScope } from './parts.jsx';
 import './station.css';
 
 const THEME_KEY = 'zovive.theme';
 const savedTheme = () => { try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } };
+
+const PLAIN_TITLE = 'ZOVIVE · Wildlife Intelligence', PLAIN_COLOUR = '#07130e';   // as in index.html
+const barColour = (value) => document.querySelector('meta[name=theme-color]')?.setAttribute('content', value);
+let shownPath = null;   // the page shown before this one: every page brings its own frame
 
 /**
  * Sidebar, top bar and frame of every page after sign-in.
@@ -32,10 +38,31 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
   setViewer(user);
   const [theme, setTheme] = useState(savedTheme), [menu, setMenu] = useState(''), [navOpen, setNavOpen] = useState(false);
   const [query, setQuery] = useState(''), [searched, setSearched] = useState(false), [signingOut, setSigningOut] = useState(false);
+  const [ask, question] = useAsk(), side = useRef(null), menuButton = useRef(null), main = useRef(null);
   const toggle = (name) => setMenu((open) => (open === name ? '' : name));
 
   useEffect(() => { try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage unavailable */ } }, [theme]);
   useEffect(() => { setNavOpen(false); setMenu(''); }, [location.pathname]);
+  // Browser title and phone bar follow the page and the theme; the sign-in page gets its own back.
+  const heading = crumbs.filter(Boolean).at(-1)?.[0];
+  useEffect(() => { document.title = heading ? `${heading} · ZOVIVE` : PLAIN_TITLE; return () => { document.title = PLAIN_TITLE; }; }, [heading]);
+  useEffect(() => { barColour(theme === 'dark' ? '#0b1618' : '#eef4f5'); return () => barColour(PLAIN_COLOUR); }, [theme]);
+  // A new page starts at its top, with the keyboard at its content.
+  useEffect(() => {
+    if (shownPath && shownPath !== location.pathname) { window.scrollTo(0, 0); main.current?.focus({ preventScroll: true }); }
+    shownPath = location.pathname;
+  }, [location.pathname]);
+  // The phone menu keeps the keyboard until it is closed (the page behind it is switched off).
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (navOpen) (side.current?.querySelector('.is-active') || side.current?.querySelector('a'))?.focus();
+    else if (wasOpen.current && side.current?.contains(document.activeElement)) menuButton.current?.focus();
+    wasOpen.current = navOpen;
+    if (!navOpen) return undefined;
+    const wide = window.matchMedia('(min-width: 901px)'), close = () => setNavOpen(false);
+    wide.addEventListener('change', close);
+    return () => wide.removeEventListener('change', close);
+  }, [navOpen]);
   useEffect(() => {
     const outside = (event) => { if (!event.target.closest?.('[data-menu]')) setMenu(''); };
     const escape = (event) => { if (event.key === 'Escape') { setMenu(''); setNavOpen(false); } };
@@ -81,7 +108,8 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
       ['detections', 'Detections', 'scan', vision ? at('detections') : '/detections'],
       ['alerts', 'Alerts', 'alert', station ? at('alerts') : '/alerts'],
       ['history', 'Events & history', 'clock', link('/history')],
-      station && allowed(user, 'site-settings') && ['settings-site', 'Site settings', 'settings', at('settings')],
+      // The station application has one Settings page, which links to each base station's site settings.
+      !STATION_APP && station && allowed(user, 'site-settings') && ['settings-site', 'Site settings', 'settings', at('settings')],
     ]],
     ['Infrastructure', [
       ['stations', 'Base stations', 'station', link('/stations')],
@@ -95,30 +123,32 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
     ]],
     ['Workspace', [
       ['analytics', can(user, 'reports') ? 'Analytics & reports' : 'Analytics', 'chart', '/analytics'],
-      can(user, 'accounts') && ['users', 'Users', 'users', '/users'],
-      readsAudit(user) && ['audit', 'Audit log', 'report', '/audit'],
-      admin && ['settings', 'Settings', 'settings', '/settings'],
+      !STATION_APP && can(user, 'accounts') && ['users', 'Users', 'users', '/users'],
+      !STATION_APP && readsAudit(user) && ['audit', 'Audit log', 'report', '/audit'],
+      STATION_APP ? ['station-settings', 'Settings', 'settings', '/settings'] : admin && ['settings', 'Settings', 'settings', '/settings'],
     ]],
   ] : can(user, 'accounts') ? [['Administration', [['users', 'Users', 'users', '/users'], readsAudit(user) && ['audit', 'Audit log', 'report', '/audit']]]] : [];
+  const activeEntry = (key) => page === key || (STATION_APP && key === 'station-settings' && page === 'settings-site');
   const entry = ([key, label, icon, to]) => (to
-    ? <Link key={key} to={to} className={`bs-nav-item ${page === key ? 'is-active' : ''}`} aria-current={page === key ? 'page' : undefined}><Icon name={icon} size={22}/>{label}</Link>
+    ? <Link key={key} to={to} className={`bs-nav-item ${activeEntry(key) ? 'is-active' : ''}`} aria-current={activeEntry(key) ? 'page' : undefined}><Icon name={icon} size={22}/>{label}</Link>
     : <button type="button" key={key} className="bs-nav-item" onClick={() => jump(key)}><Icon name={icon} size={22}/>{label}</button>);
 
   return <div className="bs-app" data-theme={theme}>
-    <aside className={`bs-side no-print ${navOpen ? 'is-open' : ''}`} aria-label="Main menu">
+    <a className="bs-skip no-print" href="#content" onClick={(event) => { event.preventDefault(); main.current?.focus(); }}>Skip to content</a>{question}
+    <aside ref={side} className={`bs-side no-print ${navOpen ? 'is-open' : ''}`} aria-label="Main menu">
       <Link to={link('/')} className="bs-brand" aria-label="ZOVIVE, back to the dashboard"><span className="bs-mark" aria-hidden="true">Z</span><span><b>ZOVIVE</b><small>Wildlife Intelligence</small></span></Link>
       <nav className="bs-nav" aria-label="Main">{groups.map(([label, items]) => <Fragment key={label}><span className="bs-nav-label">{label}</span>{items.filter(Boolean).map(entry)}</Fragment>)}</nav>
       <img className="bs-elephants" src="/images/dashboard/elephants.webp" alt="" width="201" height="83" draggable="false"/>
     </aside>
     {navOpen && <button type="button" className="bs-scrim" aria-label="Close menu" onClick={() => setNavOpen(false)}/>}
 
-    <div className="bs-body">
+    <div className="bs-body" inert={navOpen ? '' : undefined}>
       <header className="bs-top no-print">
-        <button type="button" className="bs-icon-button bs-menu-button" onClick={() => setNavOpen((open) => !open)} aria-label="Menu" aria-expanded={navOpen}><Icon name="menu"/></button>
+        <button ref={menuButton} type="button" className="bs-icon-button bs-menu-button" onClick={() => setNavOpen((open) => !open)} aria-label="Menu" aria-expanded={navOpen}><Icon name="menu"/></button>
         <nav className="bs-crumbs" aria-label="Breadcrumb">{crumbs.filter(Boolean).map(([label, to], index, list) => <Fragment key={index}>
           {index > 0 && <span className="bs-crumb-sep" aria-hidden="true">/</span>}
           {index === list.length - 1 ? <span className="is-current" aria-current="page">{label}</span>
-            : to ? <Link to={to} className={index === 0 ? 'bs-back' : ''}>{index === 0 && <Icon name="back" size={15}/>}{label}</Link> : <span>{label}</span>}
+            : to ? <Link to={to} title={label} className={index === 0 ? 'bs-back' : ''}>{index === 0 && <Icon name="back" size={15}/>}{label}</Link> : <span title={label}>{label}</span>}
         </Fragment>)}</nav>
         {operational && <div className="bs-search" data-menu><Icon name="search" size={19}/>
           <input type="search" aria-label="Search" value={query} onChange={(event) => { setQuery(event.target.value); setMenu('search'); }} onFocus={() => { setSearched(true); setMenu('search'); }}
@@ -129,7 +159,7 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
         <div className="bs-top-actions">
           {usingMockData && operational && <div className="bs-anchor" data-menu><button type="button" className="bs-mock" onClick={() => toggle('mock')} aria-expanded={menu === 'mock'} title="The dashboard shows sample data, not real equipment">Mock data <Icon name="down" size={12}/></button>
             {menu === 'mock' && <div className="bs-pop"><div className="bs-pop-title">Preview a situation</div>{SCENARIOS.map(([key, label]) => <button type="button" key={key} aria-pressed={current === key} onClick={() => pickScenario(key)}>{label}{current === key && <Icon name="right" size={14}/>}</button>)}
-              {hasMockChanges() && <><div className="bs-pop-title">Changes you made</div><button type="button" onClick={() => { if (window.confirm('Undo every change made to the sample data in this browser?')) { resetMockChanges(); window.location.reload(); } }}>Reset sample changes</button></>}</div>}</div>}
+              {hasMockChanges() && <><div className="bs-pop-title">Changes you made</div><button type="button" onClick={async () => { setMenu(''); if (await ask({ title: 'Reset sample changes?', text: 'Undo every change made to the sample data in this browser?', confirm: 'Reset' })) { resetMockChanges(); window.location.reload(); } }}>Reset sample changes</button></>}</div>}</div>}
           {operational && (alerts ? <div className="bs-anchor" data-menu><button type="button" className="bs-icon-button" onClick={() => toggle('alerts')} aria-label={`Alerts, ${alerts.data ? `${unread.length} unread of ${active.length}` : 'not available'}`} aria-expanded={menu === 'alerts'}><Icon name="bell"/>{unread.length > 0 && <i className="bs-count">{unread.length}</i>}</button>
             {menu === 'alerts' && <div className="bs-pop bs-alert-pop"><div className="bs-pop-title bs-alert-pop-head"><span>{criticalAlertsOnly ? 'Critical alerts' : 'Alerts'}{unread.length > 0 && ` · ${unread.length} unread`}</span>{unread.length > 0 && <button type="button" className="bs-link" onClick={() => markRead(unread.map((alert) => alert.id))}>Mark all as read</button>}</div>
               {alerts.data === null ? (alerts.loading ? <p>Loading alerts…</p> : <ErrorState error={alerts.error} title="Alerts not available" onRetry={alerts.retry}/>) : active.length ? active.map((alert) => { const seen = !newAlertNotifications || read.includes(alert.id); return <div className={`bs-alert is-${alert.severity} ${seen ? 'is-read' : ''}`} key={alert.id}>
@@ -140,11 +170,11 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
           <button type="button" className="bs-icon-button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'Use the light theme' : 'Use the dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'}><Icon name="contrast" size={20}/></button>
           <div className="bs-anchor" data-menu><button type="button" className="bs-avatar" onClick={() => toggle('user')} aria-label="Account" aria-expanded={menu === 'user'}>{(user.username || '?').charAt(0).toUpperCase()}</button>
             {menu === 'user' && <div className="bs-pop"><div className="bs-account"><span className="bs-avatar" aria-hidden="true">{(user.username || '?').charAt(0).toUpperCase()}</span><span><b>{user.username}</b><small>{roleLabel(user.role, user.forests)}{user.email ? ` · ${user.email}` : ''}</small></span></div><hr/>
-              {operational && <><Link to="/cameras">Camera records</Link><Link to="/analytics">{can(user, 'reports') ? 'Analytics & reports' : 'Analytics'}</Link></>}{admin && <Link to="/settings">Settings</Link>}{(operational || admin) && <hr/>}
+              {operational && <><Link to="/cameras">Camera records</Link><Link to="/analytics">{can(user, 'reports') ? 'Analytics & reports' : 'Analytics'}</Link></>}{(admin || STATION_APP) && <Link to="/settings">Settings</Link>}{(operational || admin || STATION_APP) && <hr/>}
               <button type="button" onClick={signOut} disabled={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}<Icon name="logout" size={17}/></button></div>}</div>
         </div>
       </header>
-      <main className="bs-main">{children}</main>
+      <main className="bs-main" id="content" ref={main} tabIndex={-1}>{children}</main>
       {footer && <footer className="bs-foot">{footer}</footer>}
     </div>
   </div>;

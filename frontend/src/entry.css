@@ -94,10 +94,15 @@
 @keyframes workspace-in{from{opacity:0}to{opacity:1}}
 @keyframes workspace-rise{from{transform:translateY(14px)}to{transform:none}}
 
-.page-opening{min-height:100vh;display:grid;place-content:center;justify-items:center;gap:10px;color:#b9cdbb;font-size:14px;animation:auth-label-in .3s ease .35s both}
-.page-opening.is-failed{animation:none;text-align:center;padding:24px}
-.page-opening b{color:#eef4ea;font-size:18px}
-.page-opening button{margin-top:8px;min-height:40px;padding:0 18px;border:1px solid #7ed9a2;border-radius:9px;background:#14362a;color:#e6f6ea;cursor:pointer}
+/* Messages without the console frame, in the console's own day and night colours (station.css). */
+.page-opening{--po-canvas:#0b1618;--po-panel:#142326;--po-line:#273a3e;--po-text:#dbe5e3;--po-soft:#a4b7b7;--po-btn:#23636b;--po-focus:#8ec6c8;
+  min-height:100vh;display:grid;place-content:center;justify-items:center;gap:10px;color:var(--po-soft);font:400 14px/1.5 'Work Sans Variable','Work Sans',system-ui,sans-serif;animation:auth-label-in .3s ease .35s both}
+.page-opening[data-theme=light]{--po-canvas:#eef4f5;--po-panel:#fff;--po-line:#d5e3e5;--po-text:#0d3139;--po-soft:#46626b;--po-btn:#12606b;--po-focus:#12606b}
+.page-opening.is-failed{animation:none;padding:16px;background:var(--po-canvas)}
+.page-opening.is-failed>div{box-sizing:border-box;display:grid;justify-items:center;gap:10px;max-width:460px;padding:32px 28px;border:1px solid var(--po-line);border-radius:16px;background:var(--po-panel);text-align:center}
+.page-opening b{color:var(--po-text);font:600 19px/1.35 'DM Sans Variable','DM Sans',system-ui,sans-serif}
+.page-opening button{margin-top:8px;min-height:40px;padding:0 20px;border:1px solid transparent;border-radius:10px;background:var(--po-btn);color:#fff;font:600 14px/1 'DM Sans Variable','DM Sans',system-ui,sans-serif;cursor:pointer;transition:filter .16s}
+.page-opening button:hover{filter:brightness(1.12)}.page-opening button:focus-visible{outline:2px solid var(--po-focus);outline-offset:2px}
 
 @media(prefers-reduced-motion:reduce){
   .is-entered .auth-scene-layout,.is-entered .auth-canopy-front{translate:none}

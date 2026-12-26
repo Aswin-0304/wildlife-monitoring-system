@@ -5,7 +5,7 @@ import { useWorkspaceReady } from '../auth/entry.jsx';
 import { can, roleLabel, ROLE_ORDER } from '../auth/roles.js';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
 import Icon from '../components/station/Icon.jsx';
-import { PageHead, ago, useScope } from '../components/station/parts.jsx';
+import { EmptyState, Message, PageHead, ago, useScope } from '../components/station/parts.jsx';
 import { RecordStatus } from '../components/station/records.jsx';
 import { useResource } from '../hooks/useResource.js';
 import { formatDateTime, setWorkspace, useWorkspace, workspace } from '../settings/workspace.js';
@@ -84,25 +84,25 @@ export default function Users({ user, onLogout }) {
         {filtered && <button type="button" className="bs-link bs-reset" onClick={() => setFilters({ q: '', role: '', status: '', forest: '' })}>Reset filters</button>}
       </div>}
       {data === null ? (directory.loading ? <div className="bs-loading" role="status" aria-label="Loading"><span/><span/><span/></div>
-        : <div className="bs-state bs-state-error" role="alert"><Icon name="alert" size={34}/><b>Accounts not available</b><p>{directory.error?.message || 'The service could not be reached.'}</p><div className="bs-state-actions"><button type="button" className="bs-button" onClick={directory.retry}>Try again</button></div></div>)
-        : !rows.length ? <div className="bs-state"><Icon name="users" size={34}/><b>No accounts yet</b><p>{creatable.length ? 'Accounts you add will appear here.' : 'There are no accounts you manage.'}</p></div>
-        : !shown.length ? <div className="bs-state"><Icon name="empty" size={34}/><b>No account matches</b><p>Change the search or the filters.</p><div className="bs-state-actions"><button type="button" className="bs-button" onClick={() => setFilters({ q: '', role: '', status: '', forest: '' })}>Reset filters</button></div></div>
+        : <Message error guide title="Accounts not available" hint={directory.error?.message || 'The service could not be reached.'}><button type="button" className="bs-button" onClick={directory.retry}>Try again</button></Message>)
+        : !rows.length ? <EmptyState guide title="No accounts yet" hint={creatable.length ? 'Accounts you add will appear here.' : 'There are no accounts you manage.'}/>
+        : !shown.length ? <EmptyState title="No account matches" hint="Change the search or the filters."><button type="button" className="bs-button" onClick={() => setFilters({ q: '', role: '', status: '', forest: '' })}>Reset filters</button></EmptyState>
         : <ul className="bs-user-list">{shown.map((row) => <li key={row.id} className={row.status === 'INACTIVE' ? 'is-inactive' : ''}>
           <span className="bs-account"><span className="bs-avatar" aria-hidden="true">{(row.fullName || row.username).charAt(0).toUpperCase()}</span><span><b>{row.fullName || row.username}</b><small>{row.fullName ? `${row.username} · ` : ''}{row.email}{row.phone ? ` · ${row.phone}` : ''}</small></span></span>
           <span><i className="bs-badge">{roleLabel(row.role, row.forests)}</i>{row.permissions.length > 0 && <small>{row.permissions.length} extra {row.permissions.length === 1 ? 'permission' : 'permissions'}</small>}</span>
           <span className="bs-user-forests">{row.role === 'EXECUTIVE_ADMIN' ? <small>All forests</small> : row.forests.length ? row.forests.map((id) => <i key={id}>{nameOf(id)}{row.canEdit && removable(id) && <button type="button" className="bs-chip-x" aria-label={`Remove ${row.username} from ${nameOf(id)}`} title="Remove access to this forest" onClick={() => setConfirming({ kind: 'remove-forest', row, forest: id, forestLabel: nameOf(id), remaining: row.forests.filter((other) => other !== id && removable(other)) })}>×</button>}</i>) : <small className="is-warn">No forest assigned</small>}</span>
           <span><RecordStatus value={row.status}/><small>{row.lastSignInAt ? `Last sign-in ${ago(row.lastSignInAt)}` : 'Never signed in'}</small>{row.passwordResetRequestedAt && <small className="is-warn" data-reset>Asked for a new password {ago(row.passwordResetRequestedAt)}</small>}</span>
           <span className="bs-user-actions">{row.canEdit ? <>
-            <button type="button" className="bs-button" onClick={() => setEditing({ ...BLANK, ...row, phone: row.phone || '', fullName: row.fullName || '', id: row.id, original: row })}>Edit</button>
-            <button type="button" className="bs-button" onClick={() => setConfirming({ kind: row.status === 'ACTIVE' ? 'deactivate' : 'reactivate', row })}>{row.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'}</button>
-            {row.canDelete && <button type="button" className="bs-button is-danger" onClick={() => setConfirming({ kind: 'delete', row })}>Delete</button>}
+            <button type="button" className="bs-button" aria-label={`Edit ${row.username}`} onClick={() => setEditing({ ...BLANK, ...row, phone: row.phone || '', fullName: row.fullName || '', id: row.id, original: row })}>Edit</button>
+            <button type="button" className="bs-button" aria-label={`${row.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'} ${row.username}`} onClick={() => setConfirming({ kind: row.status === 'ACTIVE' ? 'deactivate' : 'reactivate', row })}>{row.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'}</button>
+            {row.canDelete && <button type="button" className="bs-button is-danger" aria-label={`Delete ${row.username}`} onClick={() => setConfirming({ kind: 'delete', row })}>Delete</button>}
           </> : <small>View only</small>}</span>
         </li>)}</ul>}
     </section>
 
     {history.data && <section className="bs-panel"><div className="bs-panel-head"><h2>Account history</h2><span className="is-muted">Latest {Math.min(history.data.length, 30)}</span></div>
       {history.data.length ? <ul className="bs-rows">{history.data.slice(0, 30).map((row) => <li key={row.id}><div><span><b>{row.details}</b><small>{[`${row.actor} → ${row.target}`, when(row.at), row.makerComment && `Reason: ${row.makerComment}`].filter(Boolean).join(' · ')}</small></span><i className="bs-badge">{row.action.replace('ACCOUNT_', '').replace(/_/g, ' ').toLowerCase()}</i></div></li>)}</ul>
-        : <div className="bs-state"><Icon name="empty" size={34}/><b>No changes yet</b><p>Every change to an account is recorded here.</p></div>}</section>}
+        : <EmptyState title="No changes yet" hint="Every change to an account is recorded here."/>}</section>}
 
     {editing && <UserEditor value={editing} creatable={creatable} choices={choices} nameOf={nameOf} canGrant={Boolean(data?.canGrantPermissions)} assignable={data?.assignableForests}
       onClose={() => setEditing(null)} onSaved={(text, self) => { setEditing(null); done(text); if (self) refreshSession?.(); }}/>}
@@ -177,7 +177,7 @@ function UserEditor({ value, creatable, choices, nameOf, canGrant, assignable, o
         <label className="is-full">Reason for the change<textarea value={form.reason} onChange={set('reason')} maxLength="500" rows="2" placeholder="Optional. Kept in the account history."/></label>
       </fieldset>
       {error && <div className="bs-feedback is-error is-full" role="alert">{error}</div>}
-      <footer className="is-full">{dirty && <span className="bs-unsaved">Unsaved changes</span>}<button type="button" className="bs-button" onClick={onClose} disabled={busy}>Cancel</button><button type="submit" className="bs-button is-primary" disabled={busy || (!creating && !dirty)}>{busy ? 'Saving…' : creating ? 'Create account' : 'Save changes'}</button></footer>
+      <footer className="is-full">{dirty && <span className="bs-unsaved">Unsaved changes</span>}<button type="button" className="bs-button" onClick={onClose} disabled={busy}>Cancel</button><button type="submit" className="bs-button is-primary" aria-busy={Boolean(busy)} disabled={busy || (!creating && !dirty)}>{busy ? 'Saving…' : creating ? 'Create account' : 'Save changes'}</button></footer>
     </form>
   </Modal>;
 }
@@ -205,7 +205,7 @@ function Confirm({ kind, row, forest, forestLabel, remaining, onClose, onDone })
     <div className="bs-confirm"><p><b>{name}</b> ({roleLabel(row.role)}, {row.email})</p><p>{explain}</p>
       <label>Reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength="500" rows="2" placeholder="Optional. Kept in the account history." disabled={busy}/></label>
       {error && <div className="bs-feedback is-error" role="alert">{error}</div>}
-      <footer><button type="button" className="bs-button" onClick={onClose} disabled={busy}>Cancel</button><button type="button" className={`bs-button ${kind === 'reactivate' ? 'is-primary' : 'is-danger'}`} onClick={go} disabled={busy}>{busy ? 'Working…' : verb}</button></footer></div>
+      <footer><button type="button" className="bs-button" onClick={onClose} disabled={busy}>Cancel</button><button type="button" className={`bs-button ${kind === 'reactivate' ? 'is-primary' : 'is-danger'}`} aria-busy={Boolean(busy)} onClick={go} disabled={busy}>{busy ? 'Working…' : verb}</button></footer></div>
   </Modal>;
 }
 
@@ -225,7 +225,7 @@ function AssignForestAdmin({ choices, onClose, onDone }) {
       <fieldset className="bs-checks" disabled={busy}><legend>Your forests</legend>{choices.map((forest) => <label key={forest.id}><input type="checkbox" checked={picked.includes(forest.id)} onChange={() => setPicked(picked.includes(forest.id) ? picked.filter((x) => x !== forest.id) : [...picked, forest.id])}/>{forest.name || forest.id}</label>)}</fieldset>
       <label>Reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength="500" rows="2" placeholder="Optional. Kept in the account history." disabled={busy}/></label>
       {error && <div className="bs-feedback is-error" role="alert">{error}</div>}
-      <footer><button type="button" className="bs-button" onClick={onClose} disabled={busy}>Cancel</button><button type="submit" className="bs-button is-primary" disabled={busy}>{busy ? 'Saving…' : 'Assign'}</button></footer></form>
+      <footer><button type="button" className="bs-button" onClick={onClose} disabled={busy}>Cancel</button><button type="submit" className="bs-button is-primary" aria-busy={Boolean(busy)} disabled={busy}>{busy ? 'Saving…' : 'Assign'}</button></footer></form>
   </Modal>;
 }
 
@@ -267,7 +267,7 @@ function NameRow({ label, value, fallback, placeholder, optional, onSave }) {
   };
   return <form className="bs-inline-form bs-name-row" onSubmit={save}>
     <label>{label}<input value={title} maxLength={40} placeholder={placeholder} onChange={(event) => { setTitle(event.target.value); setProblem(''); }} aria-invalid={Boolean(local || problem)}/></label>
-    <button type="submit" className="bs-button is-small is-primary" disabled={busy || Boolean(local) || clean === value}>{busy ? 'Saving…' : 'Save'}</button>
+    <button type="submit" className="bs-button is-small is-primary" aria-busy={Boolean(busy)} disabled={busy || Boolean(local) || clean === value}>{busy ? 'Saving…' : 'Save'}</button>
     {optional ? value && <button type="button" className="bs-button is-small" disabled={busy} onClick={() => setTitle('')}>Use company name</button>
       : <button type="button" className="bs-button is-small" disabled={busy || title === fallback} onClick={() => setTitle(fallback)}>Use "{fallback}"</button>}
     {(local || problem) && <small className="is-bad" role="alert">{problem || local}</small>}

@@ -4,7 +4,7 @@ The company dashboard, the station dashboard and the base-station list ask `src/
 
 | Setting | Source | Data |
 |---|---|---|
-| `VITE_STATION_DATA_SOURCE=mock` (default) | `mockSource.js` | Sample data |
+| `VITE_STATION_DATA_SOURCE=mock` (default) | `mock/mockSource.js` | Sample data ([how to remove it later](src/services/stations/mock/README.md)) |
 | `VITE_STATION_DATA_SOURCE=api` | `apiSource.js` | The data provider's service |
 
 `VITE_STATION_DATA_SOURCE=none` shows "Data not connected yet" instead.

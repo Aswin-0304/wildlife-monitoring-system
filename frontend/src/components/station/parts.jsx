@@ -1,5 +1,5 @@
 import { formatTime } from '../../settings/workspace.js';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { describeError } from '../../services/stations/errors.js';
 import Icon from './Icon.jsx';
@@ -31,21 +31,45 @@ export function useScope() {
 }
 export const uptime = (seconds) => (seconds === null ? null : `${Math.floor(seconds / 86400)}d ${Math.floor((seconds % 86400) / 3600)}h`);
 
-export function ErrorState({ error, onRetry, title, children }) {
-  const copy = describeError(error);
-  return <div className="bs-state bs-state-error" role="alert"><Icon name="alert" size={34}/><b>{title || copy.title}</b><p>{title ? `${copy.title}. ${copy.hint}` : copy.hint}</p>
-    <div className="bs-state-actions">{onRetry && <button type="button" className="bs-button" onClick={onRetry}>Try again</button>}{children}</div></div>;
+/**
+ * What a list or a page says when it has nothing to show. `guide` lets the ranger present it: for a page's main content
+ * only, once per page. It is a still picture of the approved ranger, so it needs no 3D and works on every computer.
+ */
+export function Message({ icon = 'empty', error = false, guide = false, title, hint, children }) {
+  const text = <><b>{title}</b>{hint && <p>{hint}</p>}{children && <div className="bs-state-actions">{children}</div>}</>;
+  return <div className={`bs-state ${error ? 'bs-state-error' : ''} ${guide ? 'has-guide' : ''}`} role={error ? 'alert' : undefined}>
+    {guide ? <><img className="bs-guide" src="/images/dashboard/ranger-seated.webp" alt="" width="168" height="299" draggable="false"/><div className="bs-guide-card">{text}</div></>
+      : <><Icon name={error ? 'alert' : icon} size={34}/>{text}</>}</div>;
 }
-export const EmptyState = ({ title, hint }) => <div className="bs-state"><Icon name="empty" size={34}/><b>{title}</b><p>{hint}</p></div>;
+export function ErrorState({ error, onRetry, title, guide, children }) {
+  const copy = describeError(error), more = [onRetry && <button key="again" type="button" className="bs-button" onClick={onRetry}>Try again</button>, children].filter(Boolean);
+  return <Message error guide={guide} title={title || copy.title} hint={title ? `${copy.title}. ${copy.hint}` : copy.hint}>{more.length > 0 && more}</Message>;
+}
+export const EmptyState = ({ title, hint, icon, guide, children }) => <Message icon={icon} guide={guide} title={title} hint={hint}>{children}</Message>;
+
+/**
+ * Every data table. Where there is little room each row becomes a card, so every cell is given the name of its column, and the table
+ * keeps its meaning for screen readers (styles: .bs-cards in station.css).
+ */
+export function DataTable({ className = '', children }) {
+  const box = useRef(null);
+  useLayoutEffect(() => {
+    const table = box.current, names = [...table.tHead.rows[0].cells].map((cell) => (cell.getAttribute('aria-label') || cell.querySelector('.bs-sr') ? '' : cell.textContent));
+    const role = (nodes, value) => { for (const node of nodes) node.setAttribute('role', value); };
+    role([table], 'table'); role([table.tHead, ...table.tBodies], 'rowgroup'); role(table.rows, 'row'); role(table.tHead.rows[0].cells, 'columnheader');
+    for (const body of table.tBodies) for (const row of body.rows) { role(row.cells, 'cell'); [...row.cells].forEach((cell, at) => { cell.dataset.label = names[at] || ''; }); }
+  });
+  return <div className="bs-table-box"><div className="bs-table-wrap bs-cards"><table ref={box} className={`bs-table ${className}`}>{children}</table></div></div>;
+}
 export const LoadingRows = ({ rows = 3 }) => <div className="bs-loading" role="status" aria-label="Loading">{Array.from({ length: rows }, (_, i) => <span key={i}/>)}</div>;
 
 /** Chooses loading, error, empty or content for one resource. Old data stays visible, with a note, if a refresh fails. */
-export function Resource({ resource, what, empty, rows, isEmpty = (data) => !data.length, children }) {
+export function Resource({ resource, what, empty, rows, guide, isEmpty = (data) => !data.length, children }) {
   const { data, error, loading, loadedAt, retry } = resource;
-  if (data === null) return loading ? <LoadingRows rows={rows}/> : <ErrorState error={error} title={`${what} not available`} onRetry={retry}/>;
+  if (data === null) return loading ? <LoadingRows rows={rows}/> : <ErrorState guide={guide} error={error} title={`${what} not available`} onRetry={retry}/>;
   return <>
     {error && <div className="bs-stale" role="status">Could not refresh. Showing data from {ago(new Date(loadedAt).toISOString())}. <button type="button" onClick={retry}>Try again</button></div>}
-    {isEmpty(data) ? <EmptyState {...empty}/> : children(data)}
+    {isEmpty(data) ? <EmptyState guide={guide} {...empty}/> : children(data)}
   </>;
 }
 

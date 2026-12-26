@@ -1,0 +1,20 @@
+[package]
+name = "zovive-station"
+version = "0.1.0"
+description = "ZOVIVE base station application for Forest Admins and Rangers"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde_json = "1.0.157"
+tauri = { version = "2", features = [] }
+tauri-plugin-process = "2.4.0"
+tauri-plugin-updater = "2.14.1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

@@ -3,6 +3,7 @@ import { recordActivity } from '../../api.js';
 import { explain } from '../../services/stations/errors.js';
 import { stationSource } from '../../services/stations/index.js';
 import { useResource } from '../../hooks/useResource.js';
+import { useAsk } from './dialog.jsx';
 import { Resource } from './parts.jsx';
 
 const BLANK = { name: '', region: '' };
@@ -28,15 +29,18 @@ export default function ForestManager({ stations, scenario, onChanged }) {
     recordActivity({ action: 'FOREST_UPDATED', forest: forest.id, target: forest.id, details: `Forest ${forest.name} → ${editing.name.trim()}${editing.region.trim() !== (forest.region || '') ? `, region ${forest.region || 'none'} → ${editing.region.trim() || 'none'}` : ''}` });
     setEditing(null); done('Forest saved.');
   }); };
-  const move = (station, forestId) => run(async () => {
-    const target = forests.data.find((forest) => forest.id === forestId);
-    if (!window.confirm(`Move ${station.name || station.id} to ${target?.name || forestId}? People of the old forest lose access to it.`)) return;
+  const [ask, question] = useAsk();
+  const move = async (station, forestId) => {
+    const target = forests.data.find((forest) => forest.id === forestId), name = `${station.name || station.id} to ${target?.name || forestId}`;
+    if (await ask({ title: `Move ${station.name || station.id}?`, text: `Move ${name}? People of the old forest lose access to it.`, confirm: 'Move', danger: false })) sendMove(station, forestId, target);
+  };
+  const sendMove = (station, forestId, target) => run(async () => {
     await stationSource.moveStation(station.id, forestId);
     recordActivity({ action: 'STATION_FOREST_CHANGED', forest: forestId, target: station.id, details: `Moved ${station.id} from ${station.forestName || station.forestId} to ${target?.name || forestId}` });
     done(`${station.name || station.id} now belongs to ${target?.name || forestId}.`);
   });
 
-  return <section className="bs-panel" id="manage-forests"><div className="bs-panel-head"><h2>Manage forests</h2></div>
+  return <section className="bs-panel" id="manage-forests"><div className="bs-panel-head"><h2>Manage forests</h2></div>{question}
     {message && <div className={`bs-feedback ${message.ok ? '' : 'is-error'}`} role={message.ok ? 'status' : 'alert'}>{message.text}</div>}
     <form className="bs-form" onSubmit={create}>
       <label>New forest name<input value={form.name} maxLength="80" onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="e.g. Sample Forest D"/></label>
@@ -48,7 +52,7 @@ export default function ForestManager({ stations, scenario, onChanged }) {
         <label>Name<input value={editing.name} maxLength="80" onChange={(event) => setEditing({ ...editing, name: event.target.value })} autoFocus/></label>
         <label>Region<input value={editing.region} maxLength="80" onChange={(event) => setEditing({ ...editing, region: event.target.value })}/></label>
         <button type="submit" className="bs-button is-small is-primary" disabled={busy || !editing.name.trim()}>Save</button><button type="button" className="bs-button is-small" onClick={() => setEditing(null)}>Cancel</button></form>
-        : <div className="bs-forest-head"><span><b>{forest.name}</b><small>{[forest.id, forest.region].filter(Boolean).join(' · ')}</small></span><button type="button" className="bs-button is-small" onClick={() => setEditing({ id: forest.id, name: forest.name || '', region: forest.region || '' })}>Edit</button></div>}
+        : <div className="bs-forest-head"><span><b>{forest.name}</b><small>{[forest.id, forest.region].filter(Boolean).join(' · ')}</small></span><button type="button" className="bs-button is-small" aria-label={`Edit ${forest.name}`} onClick={() => setEditing({ id: forest.id, name: forest.name || '', region: forest.region || '' })}>Edit</button></div>}
       <ul>{rows.filter((station) => station.forestId === forest.id).map((station) => <li key={station.id}><span>{station.name || station.id}<small>{station.id}</small></span>
         <label><span className="bs-sr">Forest of {station.id}</span><select value={forest.id} disabled={busy} onChange={(event) => move(station, event.target.value)}>{list.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></label></li>)}
         {!rows.some((station) => station.forestId === forest.id) && <li className="is-muted">No base stations yet. Move one here from another forest.</li>}</ul>

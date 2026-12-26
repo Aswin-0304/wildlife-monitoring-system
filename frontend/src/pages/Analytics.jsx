@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../api.js';
-import { can } from '../auth/roles.js';
-import { Resource, Stat, Status, ago, useScope } from '../components/station/parts.jsx';
+import { can, roleLabel } from '../auth/roles.js';
+import { printReport } from '../desktop.js';
+import { formatDate, formatDateTime } from '../settings/workspace.js';
+import { DataTable, Resource, Stat, Status, ago, useScope } from '../components/station/parts.jsx';
 import { RecordPage, RecordState, useRecords } from '../components/station/records.jsx';
 import { useResource } from '../hooks/useResource.js';
 import { stationSource } from '../services/stations/index.js';
@@ -36,8 +38,15 @@ export default function Analytics({ user, onLogout }) {
 
   return <RecordPage user={user} onLogout={onLogout} page="analytics" title={report ? 'Analytics & reports' : 'Analytics'}
     sub={report ? 'Animal detections and the electric fence, by day and by station. Choose a period and print it as a report.' : 'Animal detections and the electric fence, by day and by station.'}
-    side={report && records.data && <button type="button" className="bs-button no-print" onClick={() => window.print()}>Print report</button>}>
-    <section className="bs-panel"><div className="bs-panel-head"><h2>Selection</h2></div><div className="bs-filters is-three">
+    side={report && records.data && <button type="button" className="bs-button no-print" onClick={printReport}>Print report</button>}>
+    {report && <header className="bs-print-head print-only">
+      <h1>Wildlife report</h1>
+      <dl><div><dt>Forests</dt><dd>{(user.forests || []).join(', ') || 'All forests'}</dd></div>
+        <div><dt>Period</dt><dd>{filters.from || filters.to ? `${filters.from || 'first record'} to ${filters.to || 'today'}` : 'All records'}</dd></div>
+        <div><dt>Species</dt><dd>{filters.species || 'All species'}</dd></div>
+        <div><dt>Printed</dt><dd>{formatDateTime(new Date().toISOString())} by {user.username} ({roleLabel(user.role, user.forests)})</dd></div></dl>
+    </header>}
+    <section className="bs-panel no-print"><div className="bs-panel-head"><h2>Selection</h2></div><div className="bs-filters is-three">
       <label>Species<input type="search" value={filters.species} onChange={filter('species')} placeholder="All species"/></label>
       <label>From<input type="date" value={filters.from} onChange={filter('from')}/></label>
       <label>To<input type="date" value={filters.to} onChange={filter('to')}/></label>
@@ -50,12 +59,13 @@ export default function Analytics({ user, onLogout }) {
     </div>
     <div className="bs-grid-2">
       {chart('Detections per species', <BarChart data={bySpecies} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="species" tickLine={false}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip/><Bar dataKey="count" name="Detections" fill="var(--primary)" isAnimationActive={false} radius={[6, 6, 0, 0]} maxBarSize={44}/></BarChart>)}
-      {chart('Detections per day', <LineChart data={byDay} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="day" tickLine={false}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip/><Line type="monotone" dataKey="count" name="Detections" isAnimationActive={false} strokeWidth={2.5} dot={{ r: 3 }}/></LineChart>)}
+      {chart('Detections per day', <LineChart data={byDay} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="day" tickLine={false} tickFormatter={dayWords}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip labelFormatter={dayWords}/><Line type="monotone" dataKey="count" name="Detections" stroke="var(--primary)" isAnimationActive={false} strokeWidth={2.5} dot={{ r: 3 }}/></LineChart>)}
     </div>
     <FenceAnalytics from={filters.from} to={filters.to}/>
   </RecordPage>;
 }
 
+const dayWords = (day) => formatDate(`${day}T12:00:00`);
 const KINDS = { 'fence-breach': 'Wire breaks', 'fence-touch': 'Animal touches' };
 const dayOf = (iso) => (typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : '');
 
@@ -101,7 +111,7 @@ function FenceAnalytics({ from, to }) {
     <div className="bs-grid-2">
       <section className="bs-panel"><div className="bs-panel-head"><h2>Fence events per day</h2></div>
         <Resource resource={events} what="Fence events" isEmpty={() => !byDay.length} empty={{ title: filtered ? 'Nothing in this selection' : 'No fence events', hint: filtered ? 'Change or clear the dates.' : 'Wire breaks and animal touches will appear here.' }}>
-          {() => <div className="bs-chart"><ResponsiveContainer width="100%" height={270}><BarChart data={byDay} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="day" tickLine={false}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip/><Legend/>
+          {() => <div className="bs-chart"><ResponsiveContainer width="100%" height={270}><BarChart data={byDay} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="day" tickLine={false} tickFormatter={dayWords}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip labelFormatter={dayWords}/><Legend/>
             <Bar dataKey="Wire breaks" stackId="fence" fill="var(--bad)" isAnimationActive={false} maxBarSize={44}/><Bar dataKey="Animal touches" stackId="fence" fill="var(--warn)" isAnimationActive={false} radius={[6, 6, 0, 0]} maxBarSize={44}/></BarChart></ResponsiveContainer></div>}
         </Resource></section>
       <section className="bs-panel"><div className="bs-panel-head"><h2>Fence power now</h2><span className="is-muted">kV, outgoing and return</span></div>
@@ -112,12 +122,12 @@ function FenceAnalytics({ from, to }) {
     </div>
     <section className="bs-panel"><div className="bs-panel-head"><h2>Fence by station</h2></div>
       <Resource resource={power} what="Fence stations" isEmpty={() => !perStation.length} empty={{ title: 'No fence stations', hint: 'Stations with Zovive Fence will appear here.' }}>
-        {() => <div className="bs-table-wrap"><table className="bs-table"><thead><tr><th>Base station</th><th>Forest</th><th>Power now</th><th>Wire</th><th>Wire breaks</th><th>Animal touches</th><th>Last fence event</th></tr></thead>
+        {() => <DataTable><thead><tr><th>Base station</th><th>Forest</th><th>Power now</th><th>Wire</th><th>Wire breaks</th><th>Animal touches</th><th>Last fence event</th></tr></thead>
           <tbody>{perStation.map(({ station, fence, breaks: b, touches, last }) => <tr key={station.id}>
             <td><b>{station.id}</b></td><td>{station.forestName || '—'}</td>
             <td>{fence ? `${fence.outgoingKv ?? '—'} kV out · ${fence.returnKv ?? '—'} kV back` : 'No reading (offline)'}</td>
             <td>{!fence ? <Status tone="muted">Unknown</Status> : fence.breakDistanceM != null ? <Status tone="bad">Broken at {fence.breakDistanceM} m</Status> : <Status tone="ok">Whole</Status>}</td>
-            <td>{b}</td><td>{touches}</td><td>{last ? ago(last) : '—'}</td></tr>)}</tbody></table></div>}
+            <td>{b}</td><td>{touches}</td><td>{last ? ago(last) : '—'}</td></tr>)}</tbody></DataTable>}
       </Resource></section>
   </>;
 }

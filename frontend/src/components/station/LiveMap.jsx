@@ -74,7 +74,7 @@ export default function LiveMap({ title = 'Map', markers, line = null, lineTone 
     const { L, view } = map.current, [address, credit, maxNativeZoom] = TILES[base];
     let loaded = false;
     setProblem('');
-    const tiles = L.tileLayer(address, { attribution: credit, maxNativeZoom, maxZoom: 19 }).addTo(view);
+    const tiles = L.tileLayer(address, { attribution: credit, maxNativeZoom, maxZoom: 19, className: base === 'map' ? 'is-streets' : '' }).addTo(view);
     tiles.on('tileload', () => { if (!loaded) { loaded = true; setProblem(''); } });
     tiles.on('tileerror', () => { if (!loaded) setProblem('The map background could not be loaded. Positions are still shown.'); });
     return () => { tiles.remove(); };
@@ -99,6 +99,7 @@ export default function LiveMap({ title = 'Map', markers, line = null, lineTone 
       if (row.to) { const button = make('button', 'bs-button', 'Open'); button.type = 'button'; button.onclick = () => go.current(row.to); body.append(button); }
       const size = row.type === 'station' ? 40 : 32;
       const marker = L.marker([row.location.lat, row.location.lng], { icon: L.divIcon({ html: pin(row), className: '', iconSize: [size, size] }), pinId: row.id, alt: `${row.title}, ${row.status}`, zIndexOffset: row.type === 'station' ? 500 : 0 }).bindPopup(body, { minWidth: 170 }).addTo(layers.current);
+      const spot = marker.getElement(); spot?.setAttribute('aria-label', `${row.title}, ${row.status}`); spot?.setAttribute('title', row.title);
       if (row.id === open) marker.openPopup();
     });
     const ids = placed.map((row) => row.id).join();

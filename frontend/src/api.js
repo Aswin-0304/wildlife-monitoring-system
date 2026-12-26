@@ -1,4 +1,4 @@
-const BASE = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+export const BASE = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 let csrfToken = '';
 
 class ApiError extends Error {
@@ -107,6 +107,7 @@ export const usersApi = {
   remove: (id, reason) => request(`/api/users/${encodeURIComponent(id)}${reason ? `?reason=${encodeURIComponent(reason)}` : ''}`, { method: 'DELETE' }),
   assignForestAdmin: (identifier, forests, reason) => request('/api/users/forest-admin-assignments', { method: 'POST', body: JSON.stringify({ identifier, forests, reason }) }),
   history: () => request('/api/users/audit'),
+  changeOwnPassword: (current, next) => request('/api/users/me/password', { method: 'PUT', body: JSON.stringify({ current, next }) }),
 };
 
 /** Global Admin Settings (SRS FR-SET-001 to 012): read and saved by an Executive Admin; the workspace part is for every role. */

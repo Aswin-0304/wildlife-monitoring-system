@@ -1,0 +1,3 @@
+dist-station/
+# Development settings hold no secrets and are shared; production settings stay private.
+!.env.development

@@ -33,7 +33,7 @@ export default function SiteSettings({ station, resource, user }) {
   useEffect(() => { if (saved && !form) setForm(saved); }, [data]);
   // While a change is on its way, look again every few seconds instead of waiting for the usual refresh.
   useEffect(() => { if (data?.status !== 'pending') return undefined; const timer = setTimeout(resource.retry, 3000); return () => clearTimeout(timer); }, [data]);
-  if (!data) return <section className="bs-panel bs-page-state">{resource.loading ? <LoadingRows rows={5}/> : <ErrorState error={resource.error} onRetry={resource.retry}/>}</section>;
+  if (!data) return <section className="bs-panel bs-page-state">{resource.loading ? <LoadingRows rows={5}/> : <ErrorState guide error={resource.error} onRetry={resource.retry}/>}</section>;
   if (!form) return null;
 
   const problems = Object.fromEntries(fields.filter((field) => field.min !== undefined).map((field) => {
@@ -78,6 +78,6 @@ export default function SiteSettings({ station, resource, user }) {
     <div className="bs-settings-bar"><span>{changed.length ? `${changed.length} unsaved ${changed.length === 1 ? 'change' : 'changes'}` : 'No unsaved changes'}</span>
       <button type="button" className="bs-button" disabled={busy || !changed.length} onClick={() => { setForm(saved); setMessage(null); }}>Cancel</button>
       <button type="button" className="bs-button" disabled={busy} onClick={() => { setForm({ ...form, ...Object.fromEntries(fields.map((field) => [field.key, SITE_DEFAULTS[field.key]])) }); setMessage(null); }}>Defaults</button>
-      <button type="submit" className="bs-button is-primary" disabled={busy || !changed.length || Object.keys(problems).length > 0}>{busy ? 'Saving…' : 'Save changes'}</button></div>
+      <button type="submit" className="bs-button is-primary" aria-busy={Boolean(busy)} disabled={busy || !changed.length || Object.keys(problems).length > 0}>{busy ? 'Saving…' : 'Save changes'}</button></div>
   </form>;
 }

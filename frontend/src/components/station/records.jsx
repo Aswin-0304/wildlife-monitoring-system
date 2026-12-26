@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { useWorkspaceReady } from '../../auth/entry.jsx';
 import { useResource } from '../../hooks/useResource.js';
 import ConsoleShell from './ConsoleShell.jsx';
-import Icon from './Icon.jsx';
-import { LoadingRows, PageHead, useScope } from './parts.jsx';
+import { EmptyState, LoadingRows, Message, PageHead, useScope } from './parts.jsx';
 import { explain } from '../../services/stations/errors.js';
 
 /**
@@ -27,8 +26,8 @@ export function useRecords(key, load) {
 /** Loading, error and empty states for a record list. The service's own message is shown when it fails. */
 export function RecordState({ records, what, empty, rows = 5, children }) {
   if (records.data === null) return records.loading ? <LoadingRows rows={rows}/>
-    : <div className="bs-state bs-state-error" role="alert"><Icon name="alert" size={34}/><b>{what} not available</b><p>{records.error?.message || 'The monitoring service could not be reached.'}</p><div className="bs-state-actions"><button type="button" className="bs-button" onClick={records.retry}>Try again</button></div></div>;
-  if (!records.data.length) return <div className="bs-state"><Icon name="empty" size={34}/><b>{empty[0]}</b><p>{empty[1]}</p></div>;
+    : <Message error guide title={`${what} not available`} hint={records.error?.message || 'The monitoring service could not be reached.'}><button type="button" className="bs-button" onClick={records.retry}>Try again</button></Message>;
+  if (!records.data.length) return <EmptyState guide title={empty[0]} hint={empty[1]}/>;
   return children(records.data);
 }
 

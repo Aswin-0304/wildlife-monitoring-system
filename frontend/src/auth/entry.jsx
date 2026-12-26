@@ -66,12 +66,15 @@ export function useSteadyFrames(active, limit = 900) {
   return steady;
 }
 
+/** The theme chosen in the console, for the few messages shown without its frame. */
+export const consoleTheme = () => { try { return localStorage.getItem('zovive.theme') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } };
+
 /** A page whose code cannot be downloaded (connection lost, or a new version was published) gets a message, not a blank screen. */
 export class PageBoundary extends Component {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
     if (!this.state.failed) return this.props.children;
-    return <main className="page-opening is-failed" role="alert"><Opened/><b>This page could not be opened</b><span>Check your internet connection, then reload.</span><button type="button" onClick={() => window.location.reload()}>Reload</button></main>;
+    return <main className="page-opening is-failed" data-theme={consoleTheme()} role="alert"><Opened/><div><b>This page could not be opened</b><span>Check your internet connection, then reload.</span><button type="button" onClick={() => window.location.reload()}>Reload</button></div></main>;
   }
 }
