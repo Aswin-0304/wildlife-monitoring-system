@@ -68,7 +68,7 @@ export const apiSource = {
   flagNode: (id, nodeId, product, note, options) => read(`${station(id)}/nodes/${encodeURIComponent(nodeId)}/flag`, toRepair, { ...options, method: 'POST', body: { product, note } }),
   listDevices: (options) => read('/devices', toDevices, options),
   // Local onboarding at a base station: there is no contract yet for the station application's link to the collector, and
-  // the fleet service (GET /api/v1/devices) gives no registration progress. Not invented here: the page says it is missing.
+  // the fleet service gives no registration progress. Not invented here: the page says it is missing.
   getOnboarding: () => Promise.reject(new StationDataError('not-connected', 'The base station onboarding API has not been defined yet')),
   assignDevice: (key, options) => request(`/devices/${encodeURIComponent(key)}/assign`, { ...options, method: 'POST', body: {} }),
   setDevice: (key, registry, replacedBy, options) => request(`/devices/${encodeURIComponent(key)}`, { ...options, method: 'PATCH', body: { registry, replacedBy } }),
