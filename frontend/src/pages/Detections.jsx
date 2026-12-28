@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { api, fmt } from '../api.js';
+import { api } from '../api.js';
+import { roleOf } from '../auth/roles.js';
 import { useAsk } from '../components/station/dialog.jsx';
 import Icon from '../components/station/Icon.jsx';
 import { DataTable } from '../components/station/parts.jsx';
 import { RecordPage, RecordState, useChange, useRecords } from '../components/station/records.jsx';
+import { formatRecordTime, useWorkspace } from '../settings/workspace.js';
 
 const EMPTY = { species: '', confidence: '', location: '', detectedAt: '', cameraId: '' };
 const NO_FILTERS = { species: '', from: '', to: '' };
@@ -13,6 +15,8 @@ export default function Detections({ user, onLogout }) {
   const [filters, setFilters] = useState(NO_FILTERS), [form, setForm] = useState(EMPTY), [editingId, setEditingId] = useState(null);
   const records = useRecords(`detections:${JSON.stringify(filters)}`, () => api.detections(filters));
   const change = useChange(records.retry), [ask, question] = useAsk();
+  const canChange = roleOf(user) !== 'RANGER';   // Rangers read these records; the server refuses their changes too
+  useWorkspace();   // redraw when the company's formats arrive
   const set = (name) => (event) => setForm({ ...form, [name]: event.target.value });
   const filter = (name) => (event) => setFilters({ ...filters, [name]: event.target.value });
   const filtered = Object.values(filters).some(Boolean);
@@ -49,9 +53,9 @@ export default function Detections({ user, onLogout }) {
         <button type="button" className="bs-button" onClick={() => setFilters(NO_FILTERS)} disabled={!filtered}>Clear</button>
       </div>
       <RecordState records={records} what="Detections" empty={filtered ? ['No detection matches', 'Change or clear the filters.'] : ['No detections yet', 'Detections sent by the cameras will appear in this list.']}>{(rows) => <DataTable>
-        <thead><tr><th>ID</th><th>Species</th><th className="is-num">Confidence</th><th>Location</th><th>Detected</th><th>Camera</th><th><span className="bs-sr">Actions</span></th></tr></thead>
-        <tbody>{rows.map((row) => <tr key={row.id}><td>{row.id}</td><td><b>{row.species}</b></td><td className="is-num">{row.confidence ?? '—'}{row.confidence != null && '%'}</td><td>{row.location || '—'}</td><td>{fmt(row.detectedAt)}</td><td>{row.cameraId ?? '—'}</td>
-          <td><span className="bs-row-actions"><button type="button" className="bs-button is-small" aria-label={`Edit detection ${row.id}`} onClick={() => edit(row)}>Edit</button><button type="button" className="bs-button is-small is-danger" aria-label={`Delete detection ${row.id}`} disabled={change.busy} onClick={() => remove(row)}><Icon name="close" size={14}/>Delete</button></span></td></tr>)}</tbody>
+        <thead><tr><th>ID</th><th>Species</th><th className="is-num">Confidence</th><th>Location</th><th>Detected</th><th>Camera</th>{canChange && <th><span className="bs-sr">Actions</span></th>}</tr></thead>
+        <tbody>{rows.map((row) => <tr key={row.id}><td>{row.id}</td><td><b>{row.species}</b></td><td className="is-num">{row.confidence ?? '—'}{row.confidence != null && '%'}</td><td>{row.location || '—'}</td><td>{formatRecordTime(row.detectedAt) || '—'}</td><td>{row.cameraId ?? '—'}</td>
+          {canChange && <td><span className="bs-row-actions"><button type="button" className="bs-button is-small" aria-label={`Edit detection ${row.id}`} onClick={() => edit(row)}>Edit</button><button type="button" className="bs-button is-small is-danger" aria-label={`Delete detection ${row.id}`} disabled={change.busy} onClick={() => remove(row)}><Icon name="close" size={14}/>Delete</button></span></td>}</tr>)}</tbody>
       </DataTable>}</RecordState>
     </section>
   </RecordPage>;

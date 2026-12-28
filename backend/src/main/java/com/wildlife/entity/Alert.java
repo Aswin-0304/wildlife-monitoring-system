@@ -20,4 +20,7 @@ public class Alert {
     private String alertType;
     private String status = NEW;
     private LocalDateTime createdAt = LocalDateTime.now();
+    /** The forest this record belongs to. Records made before this column have none: only the Executive Admin sees them. */
+    @Column(name = "forest_id", length = 64)
+    private String forestId;
 }

@@ -5,6 +5,7 @@ import com.wildlife.service.DetectionService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.List;
@@ -17,18 +18,18 @@ public class DetectionController {
     public DetectionController(DetectionService service) { this.service = service; }
 
     @GetMapping
-    public List<Detection> list(@RequestParam(required = false) String species,
+    public List<Detection> list(Authentication principal, @RequestParam(required = false) String species,
                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return service.search(species, from, to);
+        return service.search(principal.getName(), species, from, to);
     }
 
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
-    public Detection create(@Valid @RequestBody Detection d) { return service.create(d); }
+    public Detection create(Authentication principal, @Valid @RequestBody Detection d) { return service.create(principal.getName(), d); }
 
     @PutMapping("/{id}")
-    public Detection update(@PathVariable Long id, @Valid @RequestBody Detection d) { return service.update(id, d); }
+    public Detection update(Authentication principal, @PathVariable Long id, @Valid @RequestBody Detection d) { return service.update(principal.getName(), id, d); }
 
     @DeleteMapping("/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id) { service.delete(id); }
+    public void delete(Authentication principal, @PathVariable Long id) { service.delete(principal.getName(), id); }
 }

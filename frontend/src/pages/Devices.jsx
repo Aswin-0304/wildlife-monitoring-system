@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { recordActivity } from '../api.js';
 import { useWorkspaceReady } from '../auth/entry.jsx';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
 import { useAsk } from '../components/station/dialog.jsx';
@@ -11,7 +10,6 @@ import { POLL_MS, setViewer, stationSource } from '../services/stations/index.js
 
 const STATE = { new: ['New, needs a place', 'warn'], active: ['In service', 'ok'], blocked: ['Blocked', 'bad'], removed: ['Removed', 'muted'], replaced: ['Replaced', 'muted'] };
 const WORDS = { blocked: 'Blocked', active: 'Unblocked', removed: 'Removed', replaced: 'Replaced' };
-const AUDIT = { blocked: 'DEVICE_BLOCKED', active: 'DEVICE_UNBLOCKED', removed: 'DEVICE_REMOVED', replaced: 'DEVICE_REPLACED' };
 
 /**
  * Field devices (FR-REG-001, 002): nodes register themselves through their base station and get a security certificate;
@@ -35,11 +33,9 @@ export default function Devices({ user, onLogout }) {
     try {
       if (kind === 'assign') {
         const placed = await stationSource.assignDevice(row.key);
-        recordActivity({ action: 'DEVICE_ASSIGNED', forest: placed.forestId, target: row.id, details: `Placed new ${PRODUCT_NAMES[row.product] || ''} node ${row.id} in ${placed.forestName || placed.forestId} through ${row.stationId}` });
         setMessage({ ok: true, text: `${row.id} is now in service in ${placed.forestName || placed.forestId}.` });
       } else {
         await stationSource.setDevice(row.key, kind, replacedBy);
-        recordActivity({ action: AUDIT[kind], forest: row.forestId, target: `${row.stationId}/${row.id}`, details: `${WORDS[kind]} ${row.id} at ${row.stationId}${replacedBy ? `, replaced by ${replacedBy}` : ''}` });
         setMessage({ ok: true, text: `${row.id} ${WORDS[kind].toLowerCase()}${replacedBy ? ` by ${replacedBy}. Place the new device in its forest below` : ''}.` });
       }
       setReplacing(null); setNewId(''); devices.retry();

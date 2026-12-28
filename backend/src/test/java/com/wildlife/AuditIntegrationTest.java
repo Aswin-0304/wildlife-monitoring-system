@@ -68,14 +68,14 @@ class AuditIntegrationTest {
     void operationalActionsFollowTheRoleMatrixAndForestScope() throws Exception {
         call("ranger", post("/api/audit/activity"), activity("LIVE_VIEW_STARTED", "F-A")).andExpect(status().isCreated()).andExpect(jsonPath("$.actor").value("ranger"));
         call("ranger", post("/api/audit/activity"), activity("LIVE_VIEW_STARTED", "F-B")).andExpect(status().isForbidden());
-        call("ranger", post("/api/audit/activity"), activity("DETECTION_CONFIRMED", "F-A")).andExpect(status().isForbidden());
+        call("ranger", post("/api/audit/activity"), activity("NODE_FLAGGED", "F-A")).andExpect(status().isForbidden());
         call("ranger", post("/api/audit/activity"), activity("TECHNICIAN_ASSIGNED", "F-A")).andExpect(status().isForbidden());
         UserAccount ranger = users.findByUsernameIgnoreCase("ranger").orElseThrow();
-        ranger.getPermissions().add(RangerPermission.VERIFY_DETECTIONS);
+        ranger.getPermissions().add(RangerPermission.FLAG_NODES);
         users.save(ranger);
-        call("ranger", post("/api/audit/activity"), activity("DETECTION_CONFIRMED", "F-A")).andExpect(status().isCreated());
-        call("forest-admin", post("/api/audit/activity"), activity("FOREST_CREATED", "F-A")).andExpect(status().isForbidden());
-        call("executive-admin", post("/api/audit/activity"), activity("DEVICE_BLOCKED", "F-B")).andExpect(status().isCreated());
+        call("ranger", post("/api/audit/activity"), activity("NODE_FLAGGED", "F-A")).andExpect(status().isCreated());
+        call("forest-admin", post("/api/audit/activity"), activity("FOREST_CREATED", "F-A")).andExpect(status().isBadRequest());   // recorded by the server only
+        call("executive-admin", post("/api/audit/activity"), activity("TECHNICIAN_ASSIGNED", "F-B")).andExpect(status().isCreated());
         call("executive-admin", post("/api/audit/activity"), activity("MADE_UP", "F-A")).andExpect(status().isBadRequest());
         call("super-admin", post("/api/audit/activity"), activity("LIVE_VIEW_STARTED", "F-A")).andExpect(status().isForbidden());
     }
@@ -83,7 +83,7 @@ class AuditIntegrationTest {
     @Test
     void eachRoleReadsOnlyItsShareOfTheLog() throws Exception {
         call("ranger", post("/api/audit/activity"), activity("LIVE_VIEW_STARTED", "F-A")).andExpect(status().isCreated());
-        call("executive-admin", post("/api/audit/activity"), activity("DEVICE_BLOCKED", "F-B")).andExpect(status().isCreated());
+        call("executive-admin", post("/api/audit/activity"), activity("TECHNICIAN_ASSIGNED", "F-B")).andExpect(status().isCreated());
         call("super-admin", post("/api/users"), mapper.writeValueAsString(Map.of("username", "ea2", "email", "ea2@example.test", "role", "EXECUTIVE_ADMIN", "password", PASSWORD))).andExpect(status().isCreated());
 
         call("executive-admin", get("/api/audit")).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(2))
@@ -92,7 +92,7 @@ class AuditIntegrationTest {
                 .andExpect(jsonPath("$.entries[0].action").value("LIVE_VIEW_STARTED")).andExpect(jsonPath("$.entries[0].makerComment").value("Routine check"));
         call("super-admin", get("/api/audit")).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.entries[0].action").value("ACCOUNT_CREATED"));
         call("ranger", get("/api/audit")).andExpect(status().isForbidden());
-        call("executive-admin", get("/api/audit").param("q", "CAM-01").param("action", "DEVICE_BLOCKED")).andExpect(jsonPath("$.total").value(1));
+        call("executive-admin", get("/api/audit").param("q", "CAM-01").param("action", "TECHNICIAN_ASSIGNED")).andExpect(jsonPath("$.total").value(1));
         call("executive-admin", get("/api/audit").param("forest", "F-A")).andExpect(jsonPath("$.total").value(1));
         // Entries are never changed or removed through the API (FR-RET-003, 004).
         long id = audit.findAll().get(0).getId();

@@ -33,7 +33,6 @@ export const can = (user, action) => (CAN[roleOf(user)] || []).includes(action);
 // Operational actions of the SRS 2.2 matrix. Admins of the forest may always; a Ranger only when a Forest Admin granted
 // the permission named here (null: never). The server checks the same rules.
 const OPERATIONS = {
-  verify: 'VERIFY_DETECTIONS',          // Confirm / Wrong Species
   flag: 'FLAG_NODES',                   // Flag node to site
   repairs: 'MANAGE_REPAIRS',            // create and update repair work orders
   technician: null,                     // assign an external technician
@@ -48,5 +47,7 @@ export function allowed(user, action) {
 }
 /** Audit Log readers: the Super Admin (Executive Admin account events), the Executive Admin, and Forest Admins (own forests). */
 export const readsAudit = (user) => ['SUPER_ADMIN', 'EXECUTIVE_ADMIN', 'FOREST_ADMIN'].includes(roleOf(user));
+/** Confirm / Wrong Species on detections (FR-DET-006 to 009): the Executive Admin only (user decision, 2026-12-26). */
+export const reviewsDetections = (user) => roleOf(user) === 'EXECUTIVE_ADMIN';
 /** Creating and editing forests, and moving base stations between them: the Executive Admin only. */
 export const managesForests = (user) => roleOf(user) === 'EXECUTIVE_ADMIN';

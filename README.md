@@ -78,7 +78,7 @@ Frontend design is done in this branch. Backend, database, API, sign-in rules an
 - The API issues signed JWT access tokens in `HttpOnly` cookies. The frontend never stores the access token in local or session storage. With `AUTH_COOKIE_SECURE=true` (HTTPS, required in production because the frontend and API are on different sites) the auth and CSRF cookies are `Secure; SameSite=None`; local HTTP development (`AUTH_COOKIE_SECURE=false`) keeps `SameSite=Strict`.
 - Mutating API requests require a CSRF token obtained from `GET /api/auth/csrf` and sent as `X-XSRF-TOKEN`.
 - Access tokens last 2 hours by default or 7 days when “Remember this device” is selected. Logout revokes the active token in the database.
-- `ADMIN` can use all workspace routes and `/api/admin/**`. `FOREST_OFFICER` can use monitoring, detections, alerts, cameras, and analytics; admin pages and admin endpoints are denied.
+- There are four roles. `SUPER_ADMIN` manages Executive Admin accounts only and sees no forest data. `EXECUTIVE_ADMIN` works in every forest and changes the company settings. `FOREST_ADMIN` works in its own forests and manages their Rangers. `RANGER` views its own forests, plus any extra permission it was granted.
 - There is no public registration route. Create the first administrator with the environment variables below.
 
 ### Initial administrator and local configuration (PowerShell)
@@ -201,13 +201,15 @@ Updates work for the AppImage, `.deb`, `.rpm`, Windows and macOS installers. Bui
 | POST | `/api/auth/login` | Validate credentials and issue the HttpOnly JWT cookie |
 | GET | `/api/auth/me` | Return the authenticated user's public profile |
 | POST | `/api/auth/logout` | Revoke the current token and clear the cookie |
-| GET/POST | `/api/admin/users` | Admin-only user list/provisioning for `ADMIN` or `FOREST_OFFICER`; password hashes are never returned |
+| POST | `/api/auth/password-reset` | Ask the person's administrator for a new password; the answer is the same for any name |
+| GET/POST/PATCH/DELETE | `/api/users[/{id}]` | Accounts the caller's role may manage; password hashes are never returned |
+| PUT | `/api/users/me/password` | Change your own password |
 
 Login body: `{"identifier":"username-or-email","password":"…","rememberMe":false}`. Login and logout POSTs require the CSRF cookie and matching `X-XSRF-TOKEN` header.
 
 ## Existing wildlife API
 
-All `/api/**` endpoints except CSRF and login require an authenticated role. Both roles retain monitoring and CRUD access to existing records.
+All `/api/**` endpoints except CSRF, login, logout and password-reset need a signed-in account. Executive Admins read and change every record, Forest Admins those of their own forests, and Rangers only read those of their own forests. Records without a forest (made before records had one) are shown to the Executive Admin only. Every change is written to the Audit Log.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -217,6 +219,9 @@ All `/api/**` endpoints except CSRF and login require an authenticated role. Bot
 | GET/POST | `/api/alerts` | List/create alerts |
 | PUT | `/api/alerts/{id}` | Update alert status |
 | GET | `/api/dashboard/stats` | Dashboard summary |
+| GET/POST/PATCH/PUT | `/api/fleet/**` | Forests, station moves, device lifecycle and detection reviews |
+| GET/PUT | `/api/settings`, `/api/settings/workspace` | Company settings (Executive Admin), and the part every screen needs |
+| GET | `/api/audit` | Audit Log, limited to what the role may see |
 
 ## Verification
 
@@ -227,14 +232,14 @@ cd "D:\exp 10\wildlife-monitoring-system\wms\backend"
 mvn test
 ```
 
-The integration suite verifies valid and invalid login, cookie attributes and token non-disclosure, protected APIs, logout revocation, admin/officer permissions, and existing detection, camera, and alert CRUD. Build the frontend with:
+The integration suite verifies valid and invalid login, cookie attributes and token non-disclosure, protected APIs, logout revocation, role and forest permissions, settings, the Audit Log, fleet changes, and detection, camera, and alert CRUD. Build the frontend with:
 
 ```powershell
 cd "D:\exp 10\wildlife-monitoring-system\wms\frontend"
 npm run build
 ```
 
-Self-service password recovery is not enabled because no verified email delivery/reset service is configured; the login UI directs users to their administrator. Operational login rate limiting should also be enforced at the reverse proxy or API gateway before public production exposure.
+No password-reset email is sent. **Forgot password** on the sign-in page sends the request to the person's administrator, who sees it on the Users page and sets a new password. Operational login rate limiting should also be enforced at the reverse proxy or API gateway before public production exposure.
 
 ## Base-station dashboard data
 

@@ -12,6 +12,9 @@ export default defineConfig(({ command, mode }) => {
       'import.meta.env.VITE_APP': JSON.stringify(station ? 'station' : 'site'),
       ...Object.fromEntries(Object.entries(env).map(([key, value]) => [`import.meta.env.${key}`, JSON.stringify(value)])),
     },
+    // The website and the station application run side by side while developing. With one shared cache folder they delete
+    // each other's files when both rebuild it, and one of them stops.
+    ...(station && { cacheDir: 'node_modules/.vite-station' }),
     // Three.js is isolated behind a lazy dashboard section and ships at ~135 KB gzipped.
     build: { chunkSizeWarningLimit: 600, ...(station && { outDir: 'dist-station' }) },
     // Tauri loads the station application from this port while developing (src-tauri/tauri.conf.json).

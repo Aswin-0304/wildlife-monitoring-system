@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { recordActivity } from '../../api.js';
 import { allowed } from '../../auth/roles.js';
 import { useResource } from '../../hooks/useResource.js';
 import { explain } from '../../services/stations/errors.js';
@@ -24,7 +23,6 @@ const CERTIFICATE = {
 export const DEVICE_STATE = { new: ['New, needs a place', 'warn'], active: ['In service', 'ok'], blocked: ['Blocked', 'bad'], removed: ['Removed', 'muted'], replaced: ['Replaced', 'muted'] };
 const CONNECTION = { connected: ['Connected', 'ok'], disconnected: ['Disconnected', 'bad'], unknown: ['Not known', 'muted'] };
 const DONE = { blocked: 'Blocked', active: 'Unblocked', removed: 'Removed', replaced: 'Replaced' };
-const AUDIT = { blocked: 'DEVICE_BLOCKED', active: 'DEVICE_UNBLOCKED', removed: 'DEVICE_REMOVED', replaced: 'DEVICE_REPLACED' };
 
 const day = (iso) => formatDate(iso);
 export const RegistrationStatus = ({ status }) => { const [word, tone] = REGISTRATION[status] || REGISTRATION.unknown; return <Status tone={tone}>{word}</Status>; };
@@ -65,7 +63,6 @@ export function DeviceInventory({ user, stationId, devices }) {
     setBusy(true); setError('');
     try {
       await stationSource.setDevice(row.key, kind, replacedBy);
-      recordActivity({ action: AUDIT[kind], forest: row.forestId, target: `${row.stationId}/${row.id}`, details: `${DONE[kind]} ${row.id} at ${row.stationId}${replacedBy ? `, replaced by ${replacedBy}` : ''}` });
       setMessage({ ok: true, text: `${row.id} ${DONE[kind].toLowerCase()}${replacedBy ? ` by ${replacedBy}. The new device registers through the base station` : ''}.` });
       setAsking(null); if (kind === 'removed' || kind === 'replaced') setOpen(null); devices.retry();
     } catch (failure) { setError(explain(failure)); }

@@ -2,7 +2,8 @@
 // nobody can mistake them for a real place. Totals are counted from the same records, so every screen agrees.
 import { StationDataError } from '../errors.js';
 import { SITE_DEFAULTS, toAlerts, toCameras, toDetections, toDevices, toEvents, toFence, toNodes, toForests, toOnboarding, toOverview, toRepair, toRepairs, toSiteSettings, toStation, toStations, toStream } from '../mappers.js';
-import { resetStore, save, store } from './mockStore.js';
+import { fleetApi } from '../../../api.js';
+import { resetStore, save, seedNewDevices, store } from './mockStore.js';
 
 export { hasChanges as hasMockChanges } from './mockStore.js';
 export const resetMockChanges = resetStore;
@@ -36,8 +37,51 @@ export const currentScenario = () => {
 const forestList = () => store().forests;
 // null: every forest (the Executive Admin). Otherwise the forests assigned to the signed-in account.
 let viewerForests = null, viewerName = 'you';
-export const setMockViewer = (forests, name) => { viewerForests = forests; if (name) viewerName = name; };
+export const setMockViewer = (forests, name) => {
+  viewerForests = forests; if (name) viewerName = name;
+  if (name && fleet.user !== name) { fleet = { user: name, at: 0, loading: null }; syncFleet().catch(() => { /* reported by the next read */ }); }
+};
 const seesAll = () => viewerForests === null;
+
+// Forests, station moves, device lifecycle and detection reviews are saved on the server, so every user sees the same
+// records; the stations' readings stay sample data. They are loaded once per account and again when older than 15 s.
+let fleet = { user: null, at: 0, loading: null };
+const toStationError = (error) => error instanceof StationDataError ? error
+  : new StationDataError(error?.status === 403 ? 'forbidden' : error?.status === 404 ? 'not-found' : error?.status === 400 ? 'invalid' : 'network', error?.message);
+function applyFleet({ forests, placements, devices, reviews }) {
+  const state = store();
+  state.forests = forests.map(({ id, name, region }) => ({ id, name, region: region || null }));
+  state.stationForest = { ...placements };
+  state.devices = {};
+  const fresh = new Map(seedNewDevices().map((row) => [row.id, { ...row, forestId: null }]));
+  for (const row of devices) {
+    if (row.key.startsWith('new/')) {
+      if (row.registry === 'removed') fresh.delete(row.deviceId);
+      else fresh.set(row.deviceId, { id: row.deviceId, product: row.product || fresh.get(row.deviceId)?.product || 'vision', stationId: row.stationId,
+        registry: row.registry, replacedBy: row.replacedBy || null, forestId: row.registry === 'new' ? null : row.forestId, registeredAt: fresh.get(row.deviceId)?.registeredAt || row.updatedAt });
+    } else if (row.registry !== 'active') state.devices[row.key] = { registry: row.registry, replacedBy: row.replacedBy || null, at: row.updatedAt };
+  }
+  state.newDevices = [...fresh.values()];
+  state.reviews = Object.fromEntries(reviews.map((row) => [row.detectionId, { status: row.status, species: row.species, by: row.reviewedBy, at: row.reviewedAt }]));
+}
+async function syncFleet(force = false) {
+  const own = fleet;   // replaced when another account signs in; an answer for the old one is then dropped
+  if (!own.user) return;
+  if (!force && Date.now() - own.at < 15000) { await own.loading; return; }
+  // A load that began before a save may miss that save: after a save, wait for it and load again.
+  if (force && own.loading) await own.loading.catch(() => { /* loaded again below */ });
+  if (own.loading) { await own.loading; return; }
+  own.loading = Promise.all([fleetApi.forests(), fleetApi.placements(), fleetApi.devices(), fleetApi.reviews()])
+    .then(([forests, placements, devices, reviews]) => { if (fleet === own) { applyFleet({ forests, placements, devices, reviews }); own.at = Date.now(); } })
+    .catch((error) => { if (!own.at) throw toStationError(error); if (force) own.at = 1; })   // keep the last records when a refresh fails; after a save, try again at the next read
+    .finally(() => { own.loading = null; });
+  await own.loading;
+}
+/** Sends one change to the server, then reloads the shared records so this screen shows what was saved. */
+async function saveOnServer(send) {
+  try { const saved = await send(); await syncFleet(true); return saved; }
+  catch (error) { throw toStationError(error); }
+}
 
 const STATIONS = [
   { id: 'SAMPLE-A1', name: 'Forest A, station 1', forestId: 'F-A', products: ['vision', 'fence'], signal: 3, at: [11.732, 76.421], cameras: 8, fenceNodes: 5, up: 2.6, days: 3.2, storage: 46, temp: 41 },
@@ -186,7 +230,7 @@ const wait = (ms, signal) => new Promise((resolve, reject) => {
 });
 async function respond(signal, build) {
   const scenario = currentScenario();
-  await wait(300 + Math.random() * 300, signal);
+  await Promise.all([wait(300 + Math.random() * 300, signal), syncFleet()]);
   if (scenario === 'down') throw new StationDataError('network');
   return build(scenario);
 }
@@ -253,16 +297,16 @@ export const mockSource = {
 
   // ---- Changes. Each returns the changed record; the screens report them to the Audit Log. ----
 
-  // FR-DET-007/008: Confirm or Wrong Species, recorded against the detection.
-  reviewDetection: (id, detectionId, { action, species }, { signal } = {}) => change(signal, () => {
+  // FR-DET-007/008: Confirm or Wrong Species, recorded on the server against the detection (Executive Admin only).
+  reviewDetection: async (id, detectionId, { action, species }, { signal } = {}) => {
+    await syncFleet();
     const station = find(id), item = rawDetections(station, 'normal').items.find((row) => row.id === detectionId);
     if (!item) throw new StationDataError('not-found');
-    const review = action === 'confirm' ? { status: 'confirmed', species: item.species } : { status: 'corrected', species: String(species || '').trim() };
-    if (review.status === 'corrected' && (!review.species || review.species.toLowerCase() === item.species.toLowerCase())) throw new StationDataError('invalid', 'Choose a different species');
-    store().reviews[detectionId] = { ...review, by: viewerName, at: new Date().toISOString() };
-    save();
-    return toDetections({ todayCount: null, items: [{ ...item, review: store().reviews[detectionId] }] }).items[0];
-  }),
+    await wait(150, signal);
+    await saveOnServer(() => fleetApi.review(detectionId, { stationId: station.id, forestId: forestOf(station), action: action === 'confirm' ? 'confirm' : 'correct',
+      species: action === 'confirm' ? undefined : String(species || '').trim(), originalSpecies: item.species }));
+    return toDetections({ todayCount: null, items: [{ ...item, review: store().reviews[detectionId] || null }] }).items[0];
+  },
 
   // Repairs (FR-DEV-017 to 030)
   createRepair: (fields, { signal } = {}) => change(signal, () => {
@@ -293,7 +337,7 @@ export const mockSource = {
     const known = visible().flatMap((station) => [...rawCameras(station, scenario).map((_, i) => ({ id: `VN-${two(i)}`, product: 'vision' })), ...Array.from({ length: station.fenceNodes }, (_, i) => ({ id: `FN-${two(i)}`, product: 'fence' }))]
       .map((node) => { const mark = store().devices[`${station.id}/${node.id}`]; return { ...node, key: `${station.id}/${node.id}`, stationId: station.id, forestId: forestOf(station), forestName: forestName(station), registry: mark?.registry || 'active', replacedBy: mark?.replacedBy || null, certificate: 'Issued', registeredAt: before(60 * 24 * 40), ...deviceHealth(station, node, mark, scenario) }; }));
     const fresh = store().newDevices.filter((row) => visible().some((station) => station.id === row.stationId)).map((row) => { const station = STATIONS.find((item) => item.id === row.stationId);
-      return { ...row, key: `new/${row.id}`, forestId: row.forestId || null, forestName: row.forestId ? forestName(station) : null, registry: row.forestId ? 'active' : 'new', certificate: 'Issued',
+      return { ...row, key: `new/${row.id}`, forestId: row.forestId || null, forestName: row.forestId ? forestName(station) : null, registry: row.registry || 'new', replacedBy: row.replacedBy || null, certificate: 'Issued',
         certificateStatus: 'valid', certificateExpiresAt: days(365), connection: isOffline(station, scenario) ? 'disconnected' : 'connected', lastSeenAt: ago(isOffline(station, scenario) ? 42 : 1), serial: serialOf(row.id, station) }; });
     return toDevices([...fresh, ...known]);
   }),
@@ -317,56 +361,50 @@ export const mockSource = {
     return toOnboarding({ collector: { reachable: !offline, checkedAt: ago(offline ? 42 : 0) }, devices: offline ? settled : [...found, ...settled] });
   }),
   // A new node is placed in the forest of the station it connected through.
-  assignDevice: (key, { signal } = {}) => change(signal, () => {
+  assignDevice: async (key, { signal } = {}) => {
+    await syncFleet();
     const row = store().newDevices.find((item) => `new/${item.id}` === key);
     if (!row) throw new StationDataError('not-found');
     const station = find(row.stationId);
-    row.forestId = forestOf(station); save();
-    return { ...row, forestName: forestName(station) };
-  }),
-  setDevice: (key, registry, replacedBy, { signal } = {}) => change(signal, () => {
-    if (key.startsWith('new/')) {
-      const row = store().newDevices.find((item) => `new/${item.id}` === key);
-      if (!row) throw new StationDataError('not-found');
-      if (registry === 'removed') store().newDevices = store().newDevices.filter((item) => item !== row);
-      else throw new StationDataError('invalid', 'Place the new device in a forest first');
-    } else {
-      find(key.split('/')[0]);
-      if (registry === 'active') delete store().devices[key];
-      else store().devices[key] = { registry, replacedBy: replacedBy || null, at: new Date().toISOString() };
-      if (registry === 'replaced' && replacedBy) store().newDevices.push({ id: replacedBy, product: key.includes('/FN-') ? 'fence' : 'vision', stationId: key.split('/')[0], forestId: null, registeredAt: new Date().toISOString() });
-    }
-    save();
+    await wait(150, signal);
+    await saveOnServer(() => fleetApi.setDevice({ key, stationId: station.id, forestId: forestOf(station), product: row.product, registry: 'active' }));
+    return { ...row, forestId: forestOf(station), forestName: forestName(station) };
+  },
+  setDevice: async (key, registry, replacedBy, { signal } = {}) => {
+    await syncFleet();
+    const fresh = key.startsWith('new/') ? store().newDevices.find((item) => `new/${item.id}` === key) : null;
+    if (key.startsWith('new/') && !fresh) throw new StationDataError('not-found');
+    if (fresh && !fresh.forestId && registry !== 'removed') throw new StationDataError('invalid', 'Place the new device in a forest first');
+    const station = find(fresh ? fresh.stationId : key.split('/')[0]);
+    await wait(150, signal);
+    await saveOnServer(() => fleetApi.setDevice({ key, stationId: station.id, forestId: forestOf(station), product: fresh?.product || (key.includes('/FN-') ? 'fence' : 'vision'),
+      registry, replacedBy: replacedBy || undefined }));
     return { key, registry };
-  }),
+  },
 
-  // Forests (FR-FOR-001, FR-USR-020): the Executive Admin creates and edits them and moves stations between them.
-  createForest: ({ name, region }, { signal } = {}) => change(signal, () => {
+  // Forests (FR-FOR-001, FR-USR-020): the Executive Admin creates and edits them and moves stations between them. Saved on
+  // the server, which checks the role and writes the Audit Log.
+  createForest: async ({ name, region }, { signal } = {}) => {
     if (!seesAll()) throw new StationDataError('forbidden');
-    const clean = String(name || '').trim();
-    if (!clean) throw new StationDataError('invalid', 'Enter a forest name');
-    if (forestList().some((forest) => forest.name.toLowerCase() === clean.toLowerCase())) throw new StationDataError('invalid', 'A forest with this name exists');
-    const forest = { id: `F-N${store().nextForest++}`, name: clean, region: String(region || '').trim() || null };
-    store().forests.push(forest); save();
-    return forest;
-  }),
-  updateForest: (forestId, { name, region }, { signal } = {}) => change(signal, () => {
+    if (!String(name || '').trim()) throw new StationDataError('invalid', 'Enter a forest name');
+    await wait(150, signal);
+    return saveOnServer(() => fleetApi.createForest({ name: String(name).trim(), region: String(region || '').trim() || null }));
+  },
+  updateForest: async (forestId, { name, region }, { signal } = {}) => {
     if (!seesAll()) throw new StationDataError('forbidden');
-    const forest = forestList().find((item) => item.id === forestId), clean = String(name || '').trim();
-    if (!forest) throw new StationDataError('not-found');
-    if (!clean) throw new StationDataError('invalid', 'Enter a forest name');
-    if (forestList().some((item) => item !== forest && item.name.toLowerCase() === clean.toLowerCase())) throw new StationDataError('invalid', 'A forest with this name exists');
-    Object.assign(forest, { name: clean, region: String(region || '').trim() || null }); save();
-    return forest;
-  }),
-  moveStation: (stationId, forestId, { signal } = {}) => change(signal, () => {
+    if (!String(name || '').trim()) throw new StationDataError('invalid', 'Enter a forest name');
+    await wait(150, signal);
+    return saveOnServer(() => fleetApi.updateForest(forestId, { name: String(name).trim(), region: String(region || '').trim() || null }));
+  },
+  moveStation: async (stationId, forestId, { signal } = {}) => {
     if (!seesAll()) throw new StationDataError('forbidden');
+    await syncFleet();
     const station = find(stationId);
     if (!forestList().some((forest) => forest.id === forestId)) throw new StationDataError('not-found');
-    if (forestId === station.forestId) delete store().stationForest[stationId]; else store().stationForest[stationId] = forestId;
-    save();
+    await wait(150, signal);
+    await saveOnServer(() => fleetApi.moveStation(stationId, forestId, forestOf(station)));
     return toStation(rawStation(station, 'normal'));
-  }),
+  },
 
   // Site settings (FR-SET-013 to 020). A change waits for the station; an offline station queues it.
   getSiteSettings: (id, { signal } = {}) => respond(signal, (scenario) => toSiteSettings(settle(find(id), scenario))),

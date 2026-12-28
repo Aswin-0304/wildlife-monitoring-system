@@ -179,6 +179,9 @@ public class SecurityConfig {
                 .addFilterAfter(cookieSessionCsrfFilter(csrfRepository), CsrfFilter.class)
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.csrfTokenRepository(csrfRepository)
+                        // Every request signs in again from its cookie. By default that counts as a new sign-in and deletes
+                        // the CSRF cookie each time, so the next change was always refused once. The token is kept instead.
+                        .sessionAuthenticationStrategy(new org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy())
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .logout(logout -> logout.disable())

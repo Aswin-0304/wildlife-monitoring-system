@@ -28,10 +28,11 @@ public class DataSeeder implements CommandLineRunner {
         String[][] cams = {{"Camera North Gate", "North Gate", "ACTIVE"},
                            {"Camera River Bend", "River Bend", "ACTIVE"},
                            {"Camera Forest Trail", "Forest Trail", "INACTIVE"}};
+        String[] sampleForests = {"F-A", "F-B", "F-C"};   // see FleetService.seedSampleForests
         Camera[] saved = new Camera[cams.length];
         for (int i = 0; i < cams.length; i++) {
             Camera c = new Camera();
-            c.setCameraName(cams[i][0]); c.setLocation(cams[i][1]); c.setStatus(cams[i][2]);
+            c.setCameraName(cams[i][0]); c.setLocation(cams[i][1]); c.setStatus(cams[i][2]); c.setForestId(sampleForests[i]);
             saved[i] = cameras.save(c);
         }
 
@@ -45,11 +46,13 @@ public class DataSeeder implements CommandLineRunner {
             d.setLocation(cam.getLocation());
             d.setDetectedAt(now.minusDays(i / 2).minusHours(i * 3L));
             d.setCameraId(cam.getId());
+            d.setForestId(cam.getForestId());
             d = detections.save(d);
 
             if (species[i].equals("Elephant") || species[i].equals("Tiger") || species[i].equals("Leopard")) {
                 Alert a = new Alert();
                 a.setDetectionId(d.getId());
+                a.setForestId(d.getForestId());
                 a.setAlertType(species[i] + " movement near boundary");
                 a.setStatus(i % 3 == 0 ? Alert.NEW : (i % 3 == 1 ? Alert.UNDER_REVIEW : Alert.RESOLVED));
                 a.setCreatedAt(d.getDetectedAt().plusMinutes(5));

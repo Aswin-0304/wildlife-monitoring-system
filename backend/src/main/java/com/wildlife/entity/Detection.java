@@ -21,4 +21,7 @@ public class Detection {
     @NotNull
     private LocalDateTime detectedAt;
     private Long cameraId;              // optional reference to cameras.id
+    /** The forest this record belongs to. Records made before this column have none: only the Executive Admin sees them. */
+    @Column(name = "forest_id", length = 64)
+    private String forestId;
 }

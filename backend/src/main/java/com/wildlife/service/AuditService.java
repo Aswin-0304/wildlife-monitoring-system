@@ -29,27 +29,18 @@ import static com.wildlife.entity.UserRole.*;
 public class AuditService {
     private static final int SCAN = 5000, MAX_PAGE = 100;
 
-    /** Each operational action, the roles allowed it, and the Ranger permission that also allows it (null: none). */
+    /** Each operational action the screens report, the roles allowed it, and the Ranger permission that also allows it (null: none). */
     private record Rule(Set<UserRole> roles, RangerPermission granted, boolean companyWide) { }
     private static final Set<UserRole> OPERATIONAL = EnumSet.of(EXECUTIVE_ADMIN, FOREST_ADMIN, RANGER), ADMINS = EnumSet.of(EXECUTIVE_ADMIN, FOREST_ADMIN);
+    // Forest, device and detection-review changes are recorded by FleetService itself, so they cannot be reported from here.
     private static final Map<String, Rule> ACTIONS = Map.ofEntries(
             Map.entry("LIVE_VIEW_STARTED", new Rule(OPERATIONAL, null, false)),
             Map.entry("LIVE_VIEW_ENDED", new Rule(OPERATIONAL, null, false)),
-            Map.entry("DETECTION_CONFIRMED", new Rule(ADMINS, RangerPermission.VERIFY_DETECTIONS, false)),
-            Map.entry("DETECTION_CORRECTED", new Rule(ADMINS, RangerPermission.VERIFY_DETECTIONS, false)),
             Map.entry("NODE_FLAGGED", new Rule(ADMINS, RangerPermission.FLAG_NODES, false)),
             Map.entry("REPAIR_CREATED", new Rule(ADMINS, RangerPermission.MANAGE_REPAIRS, false)),
             Map.entry("REPAIR_UPDATED", new Rule(ADMINS, RangerPermission.MANAGE_REPAIRS, false)),
             Map.entry("TECHNICIAN_ASSIGNED", new Rule(ADMINS, null, false)),
-            Map.entry("DEVICE_ASSIGNED", new Rule(ADMINS, null, false)),
-            Map.entry("DEVICE_BLOCKED", new Rule(ADMINS, null, false)),
-            Map.entry("DEVICE_UNBLOCKED", new Rule(ADMINS, null, false)),
-            Map.entry("DEVICE_REMOVED", new Rule(ADMINS, null, false)),
-            Map.entry("DEVICE_REPLACED", new Rule(ADMINS, null, false)),
-            Map.entry("SITE_SETTINGS_CHANGED", new Rule(ADMINS, RangerPermission.SITE_SETTINGS, false)),
-            Map.entry("FOREST_CREATED", new Rule(EnumSet.of(EXECUTIVE_ADMIN), null, true)),
-            Map.entry("FOREST_UPDATED", new Rule(EnumSet.of(EXECUTIVE_ADMIN), null, true)),
-            Map.entry("STATION_FOREST_CHANGED", new Rule(EnumSet.of(EXECUTIVE_ADMIN), null, false)));
+            Map.entry("SITE_SETTINGS_CHANGED", new Rule(ADMINS, RangerPermission.SITE_SETTINGS, false)));
 
     private final AuditEntryRepository audit;
     private final UserAccountRepository users;

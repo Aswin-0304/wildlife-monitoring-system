@@ -23,8 +23,8 @@ async function request(path, { signal, method = 'GET', body } = {}) {
     const response = await fetch(`${BASE}${path}`, { method, headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), credentials, cache: 'no-store', signal: controller.signal });
     if (!response.ok) throw new StationDataError(kindForStatus(response.status), `${method} ${path}: ${response.status}`);
     if (response.status === 204) return null;
-    const body = await response.text();
-    try { return JSON.parse(body); } catch { throw new StationDataError('invalid', `${path} did not return JSON`); }
+    const text = await response.text();
+    try { return JSON.parse(text); } catch { throw new StationDataError('invalid', `${path} did not return JSON`); }
   } catch (error) {
     if (error instanceof StationDataError) throw error;
     throw new StationDataError(timedOut ? 'timeout' : 'network', error.message);

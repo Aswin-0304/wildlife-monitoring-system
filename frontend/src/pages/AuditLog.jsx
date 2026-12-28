@@ -13,6 +13,8 @@ const ACTIONS = {
   ACCOUNT_CREATED: 'Created an account', ACCOUNT_UPDATED: 'Changed an account', ACCOUNT_DEACTIVATED: 'Deactivated an account', ACCOUNT_REACTIVATED: 'Reactivated an account',
   ACCOUNT_DELETED: 'Deleted an account', FOREST_ADMIN_ASSIGNED: 'Added a Forest Admin to forests', SETTINGS_UPDATED: 'Changed the Admin Settings', ROLE_RENAMED: 'Renamed a role', PASSWORD_CHANGED: 'Changed their own password', PASSWORD_RESET_REQUESTED: 'Asked for a new password',
   LIVE_VIEW_STARTED: 'Started live video', LIVE_VIEW_ENDED: 'Ended live video', DETECTION_CONFIRMED: 'Confirmed a detection', DETECTION_CORRECTED: 'Corrected a species',
+  DETECTION_CREATED: 'Added a detection record', DETECTION_UPDATED: 'Changed a detection record', DETECTION_DELETED: 'Deleted a detection record',
+  CAMERA_CREATED: 'Added a camera record', CAMERA_UPDATED: 'Changed a camera record', CAMERA_DELETED: 'Deleted a camera record', ALERT_CREATED: 'Added an alert', ALERT_UPDATED: 'Changed an alert',
   NODE_FLAGGED: 'Flagged a node to site', REPAIR_CREATED: 'Opened a repair', REPAIR_UPDATED: 'Updated a repair', TECHNICIAN_ASSIGNED: 'Assigned a technician',
   DEVICE_ASSIGNED: 'Placed a new device', DEVICE_BLOCKED: 'Blocked a device', DEVICE_UNBLOCKED: 'Unblocked a device', DEVICE_REMOVED: 'Removed a device', DEVICE_REPLACED: 'Replaced a device',
   SITE_SETTINGS_CHANGED: 'Changed site settings', FOREST_CREATED: 'Created a forest', FOREST_UPDATED: 'Changed a forest', STATION_FOREST_CHANGED: 'Moved a base station to another forest',

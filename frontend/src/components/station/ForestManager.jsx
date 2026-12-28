@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { recordActivity } from '../../api.js';
 import { explain } from '../../services/stations/errors.js';
 import { stationSource } from '../../services/stations/index.js';
 import { useResource } from '../../hooks/useResource.js';
@@ -21,12 +20,10 @@ export default function ForestManager({ stations, scenario, onChanged }) {
 
   const create = (event) => { event.preventDefault(); if (!form.name.trim()) return; run(async () => {
     const forest = await stationSource.createForest({ name: form.name.trim(), region: form.region.trim() });
-    recordActivity({ action: 'FOREST_CREATED', forest: forest.id, target: forest.id, details: `Created forest ${forest.name}${forest.region ? ` (${forest.region})` : ''}` });
     setForm(BLANK); done(`${forest.name} created. Assign base stations and people to it.`);
   }); };
   const rename = (event, forest) => { event.preventDefault(); if (!editing.name.trim()) return; run(async () => {
     await stationSource.updateForest(forest.id, { name: editing.name.trim(), region: editing.region.trim() });
-    recordActivity({ action: 'FOREST_UPDATED', forest: forest.id, target: forest.id, details: `Forest ${forest.name} → ${editing.name.trim()}${editing.region.trim() !== (forest.region || '') ? `, region ${forest.region || 'none'} → ${editing.region.trim() || 'none'}` : ''}` });
     setEditing(null); done('Forest saved.');
   }); };
   const [ask, question] = useAsk();
@@ -36,7 +33,6 @@ export default function ForestManager({ stations, scenario, onChanged }) {
   };
   const sendMove = (station, forestId, target) => run(async () => {
     await stationSource.moveStation(station.id, forestId);
-    recordActivity({ action: 'STATION_FOREST_CHANGED', forest: forestId, target: station.id, details: `Moved ${station.id} from ${station.forestName || station.forestId} to ${target?.name || forestId}` });
     done(`${station.name || station.id} now belongs to ${target?.name || forestId}.`);
   });
 

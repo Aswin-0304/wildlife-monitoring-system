@@ -42,8 +42,10 @@ public class UserManagementService {
     private final UserAccountRepository users;
     private final AuditEntryRepository audit;
     private final PasswordEncoder passwordEncoder;
+    private final com.wildlife.repository.ForestRepository forestRecords;
 
-    public UserManagementService(UserAccountRepository users, AuditEntryRepository audit, PasswordEncoder passwordEncoder) {
+    public UserManagementService(UserAccountRepository users, AuditEntryRepository audit, PasswordEncoder passwordEncoder, com.wildlife.repository.ForestRepository forestRecords) {
+        this.forestRecords = forestRecords;
         this.users = users;
         this.audit = audit;
         this.passwordEncoder = passwordEncoder;
@@ -102,7 +104,7 @@ public class UserManagementService {
         account.setEnabled(true);
         applyDetails(account, request, true);
         account.setPasswordHash(passwordEncoder.encode(password(request.password(), true)));
-        account.setForests(new LinkedHashSet<>(allowedForests(actor, role, request.forests(), Set.of())));
+        account.setForests(new LinkedHashSet<>(allowedForests(actor, role, request.forests(), Set.of(), Set.of())));
         account.setPermissions(permissions(actor, role, request.permissions()));
         users.save(account);
         record(actor, "ACCOUNT_CREATED", account, "Created " + label(role) + " account" + forestsText(account), request.reason());
@@ -126,7 +128,7 @@ public class UserManagementService {
             // A Forest Admin changes only its own forests; the account keeps any others it has.
             Set<String> kept = account.getForests().stream().filter(forest -> actor.getRole() == FOREST_ADMIN && !actor.getForests().contains(forest)).collect(Collectors.toSet());
             Set<String> next = new LinkedHashSet<>(kept);
-            next.addAll(allowedForests(actor, account.getRole(), request.forests(), kept));
+            next.addAll(allowedForests(actor, account.getRole(), request.forests(), kept, account.getForests()));
             if (!next.equals(account.getForests())) {
                 changes.add("forests " + String.join(", ", sorted(account.getForests())) + " → " + String.join(", ", sorted(next)));
                 account.setForests(next);
@@ -159,7 +161,7 @@ public class UserManagementService {
         UserAccount account = StringUtils.hasText(identifier) ? users.findByUsernameIgnoreCaseOrEmailIgnoreCase(identifier.trim(), identifier.trim()).orElse(null) : null;
         // The same answer whether the account is missing or is not a Forest Admin, so the directory cannot be probed.
         if (account == null || account.getRole() != FOREST_ADMIN || account.getId().equals(actor.getId())) throw notFound("No other Forest Admin has that username or email.");
-        Set<String> added = new LinkedHashSet<>(allowedForests(actor, FOREST_ADMIN, forests, Set.of()));
+        Set<String> added = new LinkedHashSet<>(allowedForests(actor, FOREST_ADMIN, forests, Set.of(), account.getForests()));
         if (added.isEmpty()) throw bad("Choose at least one of your forests.");
         added.removeAll(account.getForests());
         if (added.isEmpty()) return view(actor, account);
@@ -234,7 +236,7 @@ public class UserManagementService {
     }
 
     /** Forest Admins and Rangers need at least one forest; a Forest Admin may only hand out its own (FR-USR-014/018). */
-    private List<String> allowedForests(UserAccount actor, UserRole role, List<String> wanted, Set<String> kept) {
+    private List<String> allowedForests(UserAccount actor, UserRole role, List<String> wanted, Set<String> kept, Set<String> already) {
         if (role == SUPER_ADMIN || role == EXECUTIVE_ADMIN) {
             if (wanted != null && !wanted.isEmpty()) throw bad(label(role) + " accounts are not limited to forests.");
             return List.of();
@@ -243,6 +245,8 @@ public class UserManagementService {
         for (String forest : forests) {
             if (!forest.matches(FOREST)) throw bad("A forest identifier is not valid.");
             if (actor.getRole() == FOREST_ADMIN && !actor.getForests().contains(forest)) throw denied("You can only assign your own forests.");
+            // One the account already has stays valid, so an older account can still be edited.
+            if (!already.contains(forest) && !forestRecords.existsById(forest)) throw bad("The forest " + forest + " does not exist.");
         }
         if (forests.isEmpty() && kept.isEmpty()) throw bad("Choose at least one forest.");
         return forests;

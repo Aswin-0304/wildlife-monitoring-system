@@ -318,8 +318,18 @@ class AuthenticationIntegrationTest {
     }
 
     @Test
-    void forestOfficerCanUseExistingMonitoringAndCrudApis() throws Exception {
-        Login officer = login("field-officer", false);
+    void signedInRequestsKeepTheCsrfCookie() throws Exception {
+        Login admin = login("field-admin", false);
+        MvcResult read = mvc.perform(get("/api/dashboard/stats").cookie(admin.authCookie, admin.csrf.cookie)).andExpect(status().isOk()).andReturn();
+        MvcResult change = mvc.perform(withCsrf(post("/api/alerts"), admin.csrf).cookie(admin.authCookie).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"alertType\":\"Test movement\"}")).andExpect(status().isCreated()).andReturn();
+        for (MvcResult result : List.of(read, change))
+            assertTrue(result.getResponse().getHeaders("Set-Cookie").stream().noneMatch(value -> value.startsWith("XSRF-TOKEN=")), "the CSRF cookie must not be replaced or deleted");
+    }
+
+    @Test
+    void executiveAdminCanUseExistingMonitoringAndCrudApis() throws Exception {
+        Login officer = login("field-admin", false);
         Cookie[] authAndCsrf = {officer.authCookie, officer.csrf.cookie};
         String csrfHeader = officer.csrf.token;
 

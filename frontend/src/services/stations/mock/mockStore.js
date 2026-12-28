@@ -1,5 +1,5 @@
-// What people change in the sample data (forests, reviews, repairs, devices, site settings) is kept in this browser, so the
-// sample site behaves like a real one across reloads. "Reset sample changes" in the Mock data menu clears it.
+// What people change in the sample data (repairs, site settings) is kept in this browser, so the sample site behaves like
+// a real one across reloads. Forests, station moves, devices and detection reviews are kept on the server (mockSource.js). "Reset sample changes" in the Mock data menu clears it.
 const KEY = 'zovive.mock-changes.v1';
 
 const minutesAgo = (count) => new Date(Date.now() - count * 60000).toISOString();
@@ -37,6 +37,8 @@ const load = () => {
   return state;
 };
 export const store = () => load();
+/** The new devices the sample site starts with (the server keeps what happens to them). */
+export const seedNewDevices = () => seed().newDevices;
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(load())); } catch { /* storage unavailable: changes last until reload */ } };
 export const resetStore = () => { state = seed(); try { localStorage.removeItem(KEY); } catch { /* ignore */ } };
 export const hasChanges = () => { try { return localStorage.getItem(KEY) !== null; } catch { return false; } };

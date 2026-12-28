@@ -13,7 +13,6 @@ import { setViewer, stationSource } from '../services/stations/index.js';
 
 // SRS FR-USR-019 and the "Granted" cells of the section 2.2 matrix.
 const PERMISSIONS = [
-  ['VERIFY_DETECTIONS', 'Confirm or correct animal detections'],
   ['FLAG_NODES', 'Flag camera nodes for inspection'],
   ['MANAGE_REPAIRS', 'Create and update repairs'],
   ['SITE_SETTINGS', 'Change site settings'],

@@ -34,7 +34,7 @@ export const kindForStatus = (status) => {
 /** One line for a failed change: the source's own reason when it gave one, otherwise the plain description. */
 export function explain(error) {
   if (error instanceof StationDataError) {
-    if (error.message && error.message !== error.kind && error.kind === 'invalid') return `${error.message}.`;
+    if (error.message && error.message !== error.kind && error.kind === 'invalid') return `${error.message.replace(/\.$/, '')}.`;
     const { title, hint } = describeError(error);
     return `${title}. ${hint}`;
   }

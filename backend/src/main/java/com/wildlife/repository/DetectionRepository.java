@@ -18,12 +18,7 @@ public interface DetectionRepository extends JpaRepository<Detection, Long> {
                            @Param("from") LocalDateTime from,
                            @Param("to") LocalDateTime to);
 
-    List<Detection> findTop5ByOrderByDetectedAtDesc();
-
     @org.springframework.data.jpa.repository.Modifying
     @Query("delete from Detection d where d.detectedAt < :before")
     int deleteOlderThan(@Param("before") LocalDateTime before);
-
-    @Query("SELECT d.species, COUNT(d) FROM Detection d GROUP BY d.species ORDER BY COUNT(d) DESC")
-    List<Object[]> countBySpecies();
 }

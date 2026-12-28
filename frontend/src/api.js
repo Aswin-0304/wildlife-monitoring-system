@@ -94,10 +94,11 @@ export const auditApi = {
     if (to) params.set('to', new Date(new Date(`${to}T00:00:00`).getTime() + 86400000).toISOString());
     return request(`/api/audit?${params}`);
   },
-  record: (entry) => request('/api/audit/activity', { method: 'POST', body: JSON.stringify(entry) }),
+  // `closing`: the page is going away, so the browser is asked to finish the request without it.
+  record: (entry, closing = false) => request('/api/audit/activity', { method: 'POST', body: JSON.stringify(entry), keepalive: closing }),
 };
 /** Records an operational action; a failure to record never undoes or blocks the action itself. */
-export const recordActivity = (entry) => auditApi.record(entry).catch(() => null);
+export const recordActivity = (entry, closing) => auditApi.record(entry, closing).catch(() => null);
 
 /** Accounts. The server decides what each role may see and change (SRS section 2.2); these only send the request. */
 export const usersApi = {
@@ -119,8 +120,25 @@ export const settingsApi = {
   renameForestRanger: (forestId, title) => request(`/api/settings/forest-role-names/${encodeURIComponent(forestId)}`, { method: 'PUT', body: JSON.stringify({ title }) }),
 };
 
+/**
+ * Forests, base station moves, device lifecycle and detection reviews, saved on the server so every user sees them
+ * (SRS FR-FOR-001, FR-USR-020, FR-REG-002, FR-DET-007, 008). The server checks every change and writes the Audit Log.
+ */
+const PUT = (body) => ({ method: 'PUT', body: JSON.stringify(body) });
+export const fleetApi = {
+  forests: () => request('/api/fleet/forests'),
+  createForest: (fields) => request('/api/fleet/forests', { method: 'POST', body: JSON.stringify(fields) }),
+  updateForest: (forestId, fields) => request(`/api/fleet/forests/${encodeURIComponent(forestId)}`, { method: 'PATCH', body: JSON.stringify(fields) }),
+  placements: () => request('/api/fleet/stations/forests'),
+  moveStation: (stationId, forestId, fromForestId) => request(`/api/fleet/stations/${encodeURIComponent(stationId)}/forest`, PUT({ forestId, fromForestId })),
+  devices: () => request('/api/fleet/devices'),
+  setDevice: (change) => request('/api/fleet/devices', PUT(change)),
+  reviews: () => request('/api/fleet/reviews'),
+  review: (detectionId, body) => request(`/api/fleet/reviews/${encodeURIComponent(detectionId)}`, PUT(body)),
+};
+
 export const api = {
-  stats: () => request('/api/dashboard/stats'),
+  stats:() => request('/api/dashboard/stats'),
   detections: ({ species = '', from = '', to = '' } = {}) => {
     const params = new URLSearchParams();
     if (species) params.set('species', species);
@@ -137,5 +155,3 @@ export const api = {
   updateCamera: (id, camera) => request(`/api/cameras/${id}`, { method: 'PUT', body: JSON.stringify(camera) }),
   deleteCamera: (id) => request(`/api/cameras/${id}`, { method: 'DELETE' }),
 };
-
-export const fmt = (iso) => (iso ? new Date(iso).toLocaleString() : '-');

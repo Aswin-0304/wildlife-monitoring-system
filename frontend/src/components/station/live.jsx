@@ -24,24 +24,30 @@ export function useStreams(stationId, offline = false, { forestOf = () => null, 
   helpers.current = { forestOf, timeoutOf };
   const set = (key, value) => setState((old) => ({ ...old, [key]: value }));
   const msFor = (id) => { const minutes = Number(helpers.current.timeoutOf(id)); return Number.isFinite(minutes) && minutes > 0 ? minutes * 60000 : STREAM_MS; };
-  const note = (at, action, details, result = 'SUCCESS') => recordActivity({ action, forest: helpers.current.forestOf(at.stationId), target: `${at.stationId}/${at.cameraId}`, details, result });
-  const release = (key, why = 'stopped by the viewer') => {
+  const note = (at, action, details, result = 'SUCCESS', closing = false) => recordActivity({ action, forest: helpers.current.forestOf(at.stationId), target: `${at.stationId}/${at.cameraId}`, details, result }, closing);
+  const release = (key, why = 'stopped by the viewer', closing = false) => {
     const at = open.current.get(key);
     if (!at) return;
     open.current.delete(key);
     stationSource.stopStream(at.stationId, at.cameraId).catch(() => { /* the server also stops unattended streams */ });
-    note(at, 'LIVE_VIEW_ENDED', `Live video of ${at.cameraId} at ${at.stationId} ended after ${Math.max(1, Math.round((Date.now() - at.since) / 1000))} s, ${why}`);
+    note(at, 'LIVE_VIEW_ENDED', `Live video of ${at.cameraId} at ${at.stationId} ended after ${Math.max(1, Math.round((Date.now() - at.since) / 1000))} s, ${why}`, 'SUCCESS', closing);
   };
   useEffect(() => {
     controller.current = new AbortController();
-    return () => { controller.current.abort(); [...open.current.keys()].forEach((key) => release(key, 'the page was closed')); };
+    const releaseAll = () => { const keys = [...open.current.keys()]; keys.forEach((key) => release(key, 'the page was closed', true)); return keys; };
+    // Closing the tab or window does not unmount the page, so the end of each view is recorded here (FR-AUD-012).
+    // If the browser brings the page back, those tiles offer Go live again.
+    const leaving = () => releaseAll().forEach((key) => set(key, undefined));
+    window.addEventListener('pagehide', leaving);
+    return () => { window.removeEventListener('pagehide', leaving); controller.current.abort(); releaseAll(); };
   }, []);
   const start = async (camera) => {
     const { signal } = controller.current, key = cameraKey(camera), at = { stationId: camera.stationId || stationId, cameraId: camera.id, since: Date.now() };
     set(key, { busy: true });
     try {
       const { streamUrl, tracks } = await stationSource.startStream(at.stationId, at.cameraId, { signal });
-      if (signal.aborted) return;
+      // The page was left while the stream was starting: nobody is watching it.
+      if (signal.aborted) { stationSource.stopStream(at.stationId, at.cameraId).catch(() => { /* the server also stops unattended streams */ }); return; }
       open.current.set(key, at);
       const ms = msFor(at.stationId);
       set(key, { url: streamUrl, tracks, ms, until: Date.now() + ms });
@@ -145,10 +151,10 @@ export function CameraTile({ camera, stream = {}, streams, offline, detection, s
 
 /**
  * The live detections list (FR-DET-005 to 009): photo, species and confidence, newest first, with Focus Cam on every entry,
- * and Confirm and Wrong species for administrators until the entry is checked; then its result is shown.
- * Rows need stationId; stationName is used when given. `forestOf(stationId)` names the forest for the Audit Log.
+ * and Confirm and Wrong species for the Executive Admin. A checked entry shows its result and can still be corrected.
+ * Rows need stationId; stationName is used when given.
  */
-export function Ticker({ rows, resource, onFocus, user, forestOf, several = false, limit = 30 }) {
+export function Ticker({ rows, resource, onFocus, user, several = false, limit = 30 }) {
   const [reviews, setReviews] = useState({}), canVerify = showsVerify(user);
   const shown = [...(rows || [])].sort((a, b) => String(b.detectedAt || '').localeCompare(String(a.detectedAt || ''))).slice(0, limit);
   return <section className="bs-panel bs-ticker"><div className="bs-panel-head"><h2>Detections</h2></div>
@@ -160,7 +166,7 @@ export function Ticker({ rows, resource, onFocus, user, forestOf, several = fals
           <div className="bs-ticker-row"><Thumb url={item.imageUrl}/><span><b>{done?.status === 'corrected' ? done.species : item.species}</b><small title={[several && (item.stationName || item.stationId), item.cameraId].filter(Boolean).join(' · ')}>{[several && (item.stationName || item.stationId), item.cameraId].filter(Boolean).join(' · ') || 'Unknown camera'}</small></span>
             <span><em>{item.confidence === null ? '—' : `${Math.round(item.confidence)}%`}</em><time dateTime={item.detectedAt || undefined}>{clock(item.detectedAt) || '—'}</time></span></div>
           {done && <p className={`bs-review is-${done.status}`}>{done.status === 'confirmed' ? 'Confirmed' : `Corrected from ${item.species}`}{done.by ? ` by ${done.by}` : ''}</p>}
-          {(onFocus || canVerify) && <div className="bs-ticker-actions">{canVerify && !done && <VerifyActions item={item} forestId={forestOf(item.stationId)} onSaved={(review) => setReviews((old) => ({ ...old, [key]: review }))}/>}{onFocus && <button type="button" className="bs-button is-small" aria-label={`Focus cam ${item.cameraId || ''}, ${item.species}`} onClick={() => onFocus(item)}><Icon name="expand" size={14}/>Focus cam</button>}</div>}
+          {(onFocus || canVerify) && <div className="bs-ticker-actions">{canVerify && <VerifyActions item={item} done={done} onSaved={(review) => setReviews((old) => ({ ...old, [key]: review }))}/>}{onFocus && <button type="button" className="bs-button is-small" aria-label={`Focus cam ${item.cameraId || ''}, ${item.species}`} onClick={() => onFocus(item)}><Icon name="expand" size={14}/>Focus cam</button>}</div>}
         </li>; })}</ol>}
   </section>;
 }
