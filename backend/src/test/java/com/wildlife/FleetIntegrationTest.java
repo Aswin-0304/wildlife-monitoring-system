@@ -117,7 +117,10 @@ class FleetIntegrationTest {
         // The request still claims forest F-A, but the station is now in F-B.
         call("forest-admin", put("/api/fleet/devices"), device("SAMPLE-A1/VN-01", "F-A", "blocked", null)).andExpect(status().isForbidden());
         call("forest-admin-b", put("/api/fleet/devices"), device("SAMPLE-A1/VN-01", "F-A", "blocked", null)).andExpect(status().isOk());
-        call("ranger", get("/api/fleet/stations/forests")).andExpect(jsonPath("$['SAMPLE-A1']").value("F-B"));
+        // Each person is told only about the stations of their own forests.
+        call("ranger", get("/api/fleet/stations/forests")).andExpect(jsonPath("$", not(hasKey("SAMPLE-A1")))).andExpect(jsonPath("$['SAMPLE-A2']").value("F-A")).andExpect(jsonPath("$", not(hasKey("SAMPLE-B1"))));
+        call("forest-admin-b", get("/api/fleet/stations/forests")).andExpect(jsonPath("$['SAMPLE-A1']").value("F-B"));
+        call("executive-admin", get("/api/fleet/stations/forests")).andExpect(jsonPath("$", aMapWithSize(6)));
     }
 
     @Test
@@ -199,12 +202,19 @@ class FleetIntegrationTest {
         call("ranger", put("/api/alerts/" + alertId), "{\"status\":\"RESOLVED\"}").andExpect(status().isForbidden());
         assertEquals(0, audit.count());
 
-        call("forest-admin", put("/api/detections/" + b), edit).andExpect(status().isNotFound());
-        call("forest-admin", delete("/api/detections/" + old)).andExpect(status().isNotFound());
-        call("forest-admin", put("/api/detections/" + a), edit.replace("{", "{\"forestId\":\"F-B\",")).andExpect(status().isForbidden());
-        call("forest-admin", put("/api/detections/" + a), edit).andExpect(status().isOk()).andExpect(jsonPath("$.forestId").value("F-A"));
-        call("forest-admin", delete("/api/detections/" + a)).andExpect(status().isNoContent());
-        assertEquals(java.util.List.of("DETECTION_UPDATED", "DETECTION_DELETED"), audit.findAll().stream().map(entry -> entry.getAction()).toList());
+        for (long id : new long[]{b, old}) {
+            call("forest-admin", put("/api/detections/" + id), edit).andExpect(status().isForbidden());
+            call("forest-admin", delete("/api/detections/" + id)).andExpect(status().isForbidden());
+        }
+        call("forest-admin", put("/api/detections/" + a), edit).andExpect(status().isForbidden());
+        call("forest-admin", delete("/api/detections/" + a)).andExpect(status().isForbidden());
+        assertEquals(0, audit.count());
+        // Only the Executive Admin changes a species, and what the camera reported is kept, whatever the request says.
+        call("executive-admin", put("/api/detections/" + a), edit.replace("{", "{\"originalSpecies\":\"Made up\",")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.forestId").value("F-A")).andExpect(jsonPath("$.species").value("Fox")).andExpect(jsonPath("$.originalSpecies").value("Tiger"));
+        call("executive-admin", put("/api/detections/" + a), edit.replace("Fox", "Dhole")).andExpect(jsonPath("$.originalSpecies").value("Tiger"));
+        call("executive-admin", delete("/api/detections/" + a)).andExpect(status().isNoContent());
+        assertEquals(java.util.List.of("DETECTION_UPDATED", "DETECTION_UPDATED", "DETECTION_DELETED"), audit.findAll().stream().map(entry -> entry.getAction()).toList());
     }
 
     @Test

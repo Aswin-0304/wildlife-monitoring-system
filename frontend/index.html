@@ -28,6 +28,8 @@
       .fl-status{min-height:22px;margin:13px 0 0;color:#b9cdbb;font-size:14px;line-height:22px}
       .fl-status span{display:inline-block;animation:fl-in .35s ease both}
       .fl-note{max-width:330px;min-height:40px;margin:8px 0 0;color:#8fa794;font-size:12.5px;line-height:20px}
+      .fl-again{margin-top:6px;min-height:40px;padding:0 22px;border:0;border-radius:10px;background:#2f7d54;color:#fff;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
+      .fl-again:focus-visible{outline:2px solid #d9f5b8;outline-offset:2px}
       .fl-mote{position:absolute;bottom:-8px;border-radius:50%;background:#d9f5b8;opacity:0;animation:fl-mote linear infinite}
       @keyframes fl-in{from{opacity:0}to{opacity:1}}
       @keyframes fl-grow{0%{transform:translateY(100%);opacity:1}62%,78%{transform:none;opacity:1}100%{transform:none;opacity:0}}
@@ -55,6 +57,7 @@
         <p class="fl-name">ZOVIVE</p>
         <p class="fl-status" role="status"><span>Opening ZOVIVE</span></p>
         <p class="fl-note"></p>
+        <button class="fl-again" type="button" hidden>Reload</button>
       </div>
     </div>
     <noscript><style>.field-loader{display:none}</style><p style="color:#eef4ea;text-align:center;margin-top:40vh;font-family:system-ui,sans-serif">ZOVIVE needs JavaScript. Please turn it on in your browser settings and reload this page.</p></noscript>
@@ -63,7 +66,10 @@
       addEventListener('error', function (event) {
         if (!event.target || event.target.tagName !== 'SCRIPT') return;
         document.querySelector('.fl-status').textContent = 'ZOVIVE could not be loaded';
-        document.querySelector('.fl-note').textContent = 'Check your internet connection, then reload this page.';
+        document.querySelector('.fl-note').textContent = 'Check your internet connection, then reload.';
+        var again = document.querySelector('.fl-again');
+        again.hidden = false;
+        again.onclick = function () { location.reload(); };
       }, true);
     </script>
     <script type="module" src="/src/main.jsx"></script>

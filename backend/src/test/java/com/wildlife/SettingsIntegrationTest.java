@@ -136,7 +136,7 @@ class SettingsIntegrationTest {
         call("executive-admin", put("/api/settings"), good.toString()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.timeFormat").value("12h")).andExpect(jsonPath("$.updatedBy").value("executive-admin"));
         call("ranger", get("/api/settings/workspace")).andExpect(jsonPath("$.timeFormat").value("12h")).andExpect(jsonPath("$.criticalAlertsOnly").value(true));
-        var entry = audit.findTop200ByOrderByAtDesc().stream().filter(row -> row.getAction().equals("SETTINGS_UPDATED")).findFirst().orElseThrow();
+        var entry = audit.findAll().stream().filter(row -> row.getAction().equals("SETTINGS_UPDATED")).findFirst().orElseThrow();
         assertTrue(entry.getDetails().contains("Time format: 24h → 12h"), entry.getDetails());
         assertNull(entry.getMakerComment());
     }

@@ -23,7 +23,7 @@ public class AlertService {
     @Transactional(readOnly = true)
     public List<Alert> findAll(String username) {
         UserAccount actor = access.reader(username);
-        return repo.findAllByOrderByCreatedAtDesc().stream().filter(row -> access.sees(actor, row.getForestId())).toList();
+        return repo.findCurrent().stream().filter(row -> access.sees(actor, row.getForestId())).toList();
     }
 
     @Transactional
@@ -43,7 +43,7 @@ public class AlertService {
         UserAccount actor = access.editor(username);
         if (status == null || !VALID.contains(status))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Status must be NEW, UNDER_REVIEW or RESOLVED");
-        Alert a = repo.findById(id).filter(row -> access.sees(actor, row.getForestId()))
+        Alert a = repo.findById(id).filter(row -> !Boolean.TRUE.equals(row.getArchived()) && access.sees(actor, row.getForestId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Alert not found"));
         access.record(actor, "ALERT_UPDATED", a.getForestId(), "alert " + id, "Alert status " + a.getStatus() + " → " + status);
         a.setStatus(status);

@@ -23,7 +23,7 @@ The screens do not change when you switch.
    | Company totals (Executive Admin) | `GET /overview` |
    | Forests the signed-in person may see | `GET /forests` |
    | Alerts in all forests | `GET /alerts` |
-   | Events in all forests | `GET /events` |
+   | Events in all forests; an animal sighting also needs `detectionId`, `originalSpecies` and `review`, so it can be confirmed or corrected | `GET /events` |
    | Repairs | `GET /repairs` |
    | All base stations | `GET /stations` |
    | One base station | `GET /stations/{id}` |

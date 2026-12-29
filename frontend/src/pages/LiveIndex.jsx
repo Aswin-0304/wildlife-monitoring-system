@@ -40,8 +40,7 @@ export default function LiveIndex({ user, onLogout }) {
   useWorkspaceReady(Boolean(stations.data || stations.error), !stations.error);
 
   const offlineStations = new Set(vision.filter((row) => row.status === 'offline').map((row) => row.id));
-  const forestOfStation = (id) => vision.find((row) => row.id === id)?.forestId || null;
-  const streams = useStreams(null, false, { forestOf: forestOfStation, timeoutOf: (id) => timeouts.data?.[id] });
+  const streams = useStreams(null, false, { timeoutOf: (id) => timeouts.data?.[id] });
   const all = cameras.data?.rows || [];
   const pages = Math.max(1, Math.ceil(all.length / layout)), at = Math.min(page, pages - 1);
   const shown = all.slice(at * layout, at * layout + layout);
@@ -51,7 +50,7 @@ export default function LiveIndex({ user, onLogout }) {
   const liveShown = shown.filter((camera) => streams.state[camera.key]?.url);
 
   // Streams of stations that went offline, or that are no longer in the chosen set, stop.
-  useEffect(() => { streams.live.forEach((key) => { const [id] = key.split('/'); if (offlineStations.has(id) || !chosen.some((row) => row.id === id)) streams.stop(key); }); }, [chosenKey]);
+  useEffect(() => { streams.live.forEach((key) => { const [id] = key.split('/'); if (offlineStations.has(id) || !chosen.some((row) => row.id === id)) streams.stop(key, false, offlineStations.has(id) ? 'offline' : 'stopped'); }); }, [chosenKey]);
   useEffect(() => { setPage(0); setFocus(null); }, [forest, stationId, layout]);
   // Focus Cam brings a camera to centre stage and restarts its 5-minute countdown.
   const onFocus = (key) => { if (focus === key) { setFocus(null); return; } setFocus(key); streams.keep(key); };

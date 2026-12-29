@@ -5,6 +5,7 @@ import { useAsk } from '../components/station/dialog.jsx';
 import Icon from '../components/station/Icon.jsx';
 import { ErrorState, LoadingRows } from '../components/station/parts.jsx';
 import { RecordPage } from '../components/station/records.jsx';
+import { explain } from '../services/stations/errors.js';
 import { formatDateTime, setWorkspace } from '../settings/workspace.js';
 
 // The values the cloud accepts (kept in step with SettingsService on the server, which checks them again: FR-SET-009).
@@ -64,7 +65,7 @@ export default function Settings({ user, onLogout }) {
       setMessage({ ok: true, text: 'Settings saved. They apply across the web application now.' });
     } catch (error) {
       setProblems(error.problems || {});
-      setMessage({ ok: false, text: error.message || 'The settings could not be saved. Nothing was changed.' });
+      setMessage({ ok: false, text: explain(error) });
     } finally { setBusy(false); }
   };
   const [ask, question] = useAsk();

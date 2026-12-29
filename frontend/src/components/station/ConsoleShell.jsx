@@ -4,11 +4,13 @@ import '@fontsource-variable/work-sans';
 import '@fontsource/inter/800.css';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { allowed, can, readsAudit, roleLabel } from '../../auth/roles.js';
+import { allowed, can, readsAudit, roleLabel, hasAdminPages } from '../../auth/roles.js';
 import { useResource } from '../../hooks/useResource.js';
 import { POLL_MS, setViewer, stationSource, usingMockData } from '../../services/stations/index.js';
 import { SCENARIOS, currentScenario, hasMockChanges, resetMockChanges } from '../../services/stations/mock/mockSource.js';
 import { useAsk } from './dialog.jsx';
+import { useAlertMarks } from './alertMarks.js';
+import AlertPopup from './AlertPopup.jsx';
 import Icon from './Icon.jsx';
 import { STATION_APP } from '../../build.js';
 import { ErrorState, ago, productsLabel, useScope } from './parts.jsx';
@@ -88,11 +90,8 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
   // Admin Settings decide which alerts the bell shows and whether it counts new ones (SRS FR-SET-004).
   const { newAlertNotifications, criticalAlertsOnly } = useWorkspace();
   const active = alerts?.data?.filter((alert) => alert.active && (!criticalAlertsOnly || alert.severity === 'critical')) || [];
-  // Read marks stay on this device, per account, until the alert itself is resolved.
-  const readKey = `zovive.read-alerts.${user.username}`;
-  const [read, setRead] = useState(() => { try { return JSON.parse(localStorage.getItem(readKey)) || []; } catch { return []; } });
-  const markRead = (ids) => setRead((old) => { const next = [...new Set([...old, ...ids])].slice(-500); try { localStorage.setItem(readKey, JSON.stringify(next)); } catch { /* storage unavailable */ } return next; });
-  const unread = newAlertNotifications ? active.filter((alert) => !read.includes(alert.id)) : [];
+  const [read, mark] = useAlertMarks('read', user.username), markRead = (ids) => mark(ids);
+  const unread = newAlertNotifications ? active.filter((alert) => !read.has(alert.id)) : [];
   // Each alert opens the alerts of its base station, on the product it came from; without a station, the alerts page.
   const alertTarget = (alert) => { const id = alert.stationId || station?.id; return id ? stationLink(id, alert.product ? { view: alert.product } : {}, alert.product === 'fence' ? 'fence' : 'alerts') : link('/alerts'); };
   const openAlert = (alert) => { markRead([alert.id]); setMenu(''); navigate(alertTarget(alert)); };
@@ -105,15 +104,15 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
       ['overview', 'Dashboard', 'grid', station && !stationHome ? at() : link('/')],
       company && !station && ['forests', 'Forests', 'forest', link('/forests')],
       ['live', 'Live monitoring', 'live', vision ? at('live') : link('/live')],
-      ['detections', 'Detections', 'scan', vision ? at('detections') : '/detections'],
-      ['alerts', 'Alerts', 'alert', station ? at('alerts') : '/alerts'],
+      ['detections', 'Detections', 'scan', vision ? at('detections') : link('/detections')],
+      ['alerts', 'Alerts', 'alert', station ? at('alerts') : link('/alerts')],
       ['history', 'Events & history', 'clock', link('/history')],
       // The station application has one Settings page, which links to each base station's site settings.
       !STATION_APP && station && allowed(user, 'site-settings') && ['settings-site', 'Site settings', 'settings', at('settings')],
     ]],
     ['Infrastructure', [
       ['stations', 'Base stations', 'station', link('/stations')],
-      ['cameras', 'Cameras', 'camera', vision ? at('cameras') : '/cameras'],
+      ['cameras', 'Cameras', 'camera', vision ? at('cameras') : link('/cameras')],
       fence && ['fence', 'Electric fence', 'fence', at('fence')],
       jumps.includes('nodes') && ['nodes', 'Nodes', 'nodes'],
       ['map-page', 'Map', 'map', link('/map')],
@@ -122,9 +121,9 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
       ['repairs', 'Repairs', 'wrench', link('/repairs')],
     ]],
     ['Workspace', [
-      ['analytics', can(user, 'reports') ? 'Analytics & reports' : 'Analytics', 'chart', '/analytics'],
-      !STATION_APP && can(user, 'accounts') && ['users', 'Users', 'users', '/users'],
-      !STATION_APP && readsAudit(user) && ['audit', 'Audit log', 'report', '/audit'],
+      ['analytics', can(user, 'reports') ? 'Analytics & reports' : 'Analytics', 'chart', link('/analytics')],
+      can(user, 'accounts') && hasAdminPages(user) && ['users', 'Users', 'users', '/users'],
+      readsAudit(user) && hasAdminPages(user) && ['audit', 'Audit log', 'report', '/audit'],
       STATION_APP ? ['station-settings', 'Settings', 'settings', '/settings'] : admin && ['settings', 'Settings', 'settings', '/settings'],
     ]],
   ] : can(user, 'accounts') ? [['Administration', [['users', 'Users', 'users', '/users'], readsAudit(user) && ['audit', 'Audit log', 'report', '/audit']]]] : [];
@@ -162,19 +161,20 @@ export default function ConsoleShell({ user, onLogout, page = '', station = null
               {hasMockChanges() && <><div className="bs-pop-title">Changes you made</div><button type="button" onClick={async () => { setMenu(''); if (await ask({ title: 'Reset sample changes?', text: 'Undo every change made to the sample data in this browser?', confirm: 'Reset' })) { resetMockChanges(); window.location.reload(); } }}>Reset sample changes</button></>}</div>}</div>}
           {operational && (alerts ? <div className="bs-anchor" data-menu><button type="button" className="bs-icon-button" onClick={() => toggle('alerts')} aria-label={`Alerts, ${alerts.data ? `${unread.length} unread of ${active.length}` : 'not available'}`} aria-expanded={menu === 'alerts'}><Icon name="bell"/>{unread.length > 0 && <i className="bs-count">{unread.length}</i>}</button>
             {menu === 'alerts' && <div className="bs-pop bs-alert-pop"><div className="bs-pop-title bs-alert-pop-head"><span>{criticalAlertsOnly ? 'Critical alerts' : 'Alerts'}{unread.length > 0 && ` · ${unread.length} unread`}</span>{unread.length > 0 && <button type="button" className="bs-link" onClick={() => markRead(unread.map((alert) => alert.id))}>Mark all as read</button>}</div>
-              {alerts.data === null ? (alerts.loading ? <p>Loading alerts…</p> : <ErrorState error={alerts.error} title="Alerts not available" onRetry={alerts.retry}/>) : active.length ? active.map((alert) => { const seen = !newAlertNotifications || read.includes(alert.id); return <div className={`bs-alert is-${alert.severity} ${seen ? 'is-read' : ''}`} key={alert.id}>
+              {alerts.data === null ? (alerts.loading ? <p>Loading alerts…</p> : <ErrorState error={alerts.error} title="Alerts not available" onRetry={alerts.retry}/>) : active.length ? active.map((alert) => { const seen = !newAlertNotifications || read.has(alert.id); return <div className={`bs-alert is-${alert.severity} ${seen ? 'is-read' : ''}`} key={alert.id}>
                 <button type="button" className="bs-alert-open" onClick={() => openAlert(alert)}><b>{!seen && <i className="bs-unread" aria-label="Unread"/>}{alert.title}</b><small>{[alert.detail, alert.forestName, ago(alert.createdAt)].filter(Boolean).join(' · ')}</small></button>
                 {!seen && <button type="button" className="bs-alert-read" onClick={() => markRead([alert.id])} aria-label={`Mark ${alert.title} as read`} title="Mark as read"><Icon name="check" size={16}/></button>}</div>; }) : <p>{criticalAlertsOnly ? 'No critical alerts.' : 'No active alerts.'}</p>}
               <Link className="bs-alert-all" to={station ? stationLink(station.id, {}, 'alerts') : link('/alerts')} onClick={() => setMenu('')}>See all alerts</Link></div>}</div>
-            : <Link className="bs-icon-button" to="/alerts" aria-label="Alerts"><Icon name="bell"/></Link>)}
+            : <Link className="bs-icon-button" to={link('/alerts')} aria-label="Alerts"><Icon name="bell"/></Link>)}
           <button type="button" className="bs-icon-button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'Use the light theme' : 'Use the dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'}><Icon name="contrast" size={20}/></button>
           <div className="bs-anchor" data-menu><button type="button" className="bs-avatar" onClick={() => toggle('user')} aria-label="Account" aria-expanded={menu === 'user'}>{(user.username || '?').charAt(0).toUpperCase()}</button>
             {menu === 'user' && <div className="bs-pop"><div className="bs-account"><span className="bs-avatar" aria-hidden="true">{(user.username || '?').charAt(0).toUpperCase()}</span><span><b>{user.username}</b><small>{roleLabel(user.role, user.forests)}{user.email ? ` · ${user.email}` : ''}</small></span></div><hr/>
-              {operational && <><Link to="/cameras">Camera records</Link><Link to="/analytics">{can(user, 'reports') ? 'Analytics & reports' : 'Analytics'}</Link></>}{(admin || STATION_APP) && <Link to="/settings">Settings</Link>}{(operational || admin || STATION_APP) && <hr/>}
+              {operational && <><Link to="/cameras">Camera records</Link><Link to="/analytics">{can(user, 'reports') ? 'Analytics & reports' : 'Analytics'}</Link></>}{(admin || (STATION_APP && operational)) && <Link to="/settings">Settings</Link>}{(operational || admin) && <hr/>}
               <button type="button" onClick={signOut} disabled={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}<Icon name="logout" size={17}/></button></div>}</div>
         </div>
       </header>
       <main className="bs-main" id="content" ref={main} tabIndex={-1}>{children}</main>
+      {operational && page !== 'alerts' && <AlertPopup alerts={alerts?.data} stationId={station?.id} username={user.username} read={read} scenario={scenario} onReview={openAlert}/>}
       {footer && <footer className="bs-foot">{footer}</footer>}
     </div>
   </div>;

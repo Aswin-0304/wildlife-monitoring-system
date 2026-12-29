@@ -111,11 +111,12 @@ public class FleetService {
 
     // ---- base station placement ----
 
+    /** Base station to forest, for the stations of the caller's forests only (NFR-SEC-004). */
     @Transactional(readOnly = true)
     public Map<String, String> placements(String actorName) {
-        actor(actorName);
+        UserAccount actor = actor(actorName);
         Map<String, String> map = new TreeMap<>();
-        placements.findAll().forEach(row -> map.put(row.getStationId(), row.getForestId()));
+        placements.findAll().stream().filter(row -> sees(actor, row.getForestId())).forEach(row -> map.put(row.getStationId(), row.getForestId()));
         return map;
     }
 

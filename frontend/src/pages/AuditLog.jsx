@@ -3,7 +3,7 @@ import { auditApi } from '../api.js';
 import { useWorkspaceReady } from '../auth/entry.jsx';
 import { can, roleLabel } from '../auth/roles.js';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
-import { DataTable, EmptyState, Message, LoadingRows, PageHead, useScope } from '../components/station/parts.jsx';
+import { DataTable, EmptyState, ErrorState, LoadingRows, PageHead, useScope } from '../components/station/parts.jsx';
 import { useResource } from '../hooks/useResource.js';
 import { stationSource } from '../services/stations/index.js';
 import { formatDateTime } from '../settings/workspace.js';
@@ -48,7 +48,7 @@ export default function AuditLog({ user, onLogout }) {
         <button type="button" className="bs-button" disabled={!filtered} onClick={() => { setFilters(NO_FILTERS); setPage(0); }}>Reset filters</button>
       </div></section>
     <section className="bs-panel">
-      {!data ? (log.error ? <Message error guide title="Audit log not available" hint={log.error.message}><button type="button" className="bs-button" onClick={log.retry}>Try again</button></Message> : <LoadingRows rows={6}/>)
+      {!data ? (log.error ? <ErrorState guide error={log.error} title="Audit log not available" onRetry={log.retry}/> : <LoadingRows rows={6}/>)
         : !data.entries.length ? <EmptyState guide title={filtered ? 'Nothing matches' : 'No entries yet'} hint={filtered ? 'Change or reset the filters.' : 'Changes and live video views will be recorded here.'}/>
         : <><DataTable className="bs-audit">
           <thead><tr><th>When</th><th>Who</th><th>What</th><th>Affected</th><th>Details</th><th>Reason given</th><th>Result</th></tr></thead>

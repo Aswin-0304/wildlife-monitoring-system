@@ -6,7 +6,14 @@ import com.wildlife.entity.UserAccount;
 import com.wildlife.entity.UserRole;
 import com.wildlife.repository.AuditEntryRepository;
 import com.wildlife.repository.UserAccountRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,21 +28,22 @@ import static com.wildlife.entity.UserRole.*;
  * The Audit Log page (SRS FR-AUD-001 to 012).
  * Reading is scoped on the server: a Super Admin sees only Executive Admin account events, an Executive Admin everything
  * else, a Forest Admin only entries of its own forests (FR-AUD-010, 011). Rangers see none.
- * Operational actions on station data (live video, detection reviews, repairs, devices, site settings, forests) are
+ * Operational actions on station data (node flags, repairs, site settings) are
  * reported here by the screens while that data comes from the data provider, which will record them itself once connected.
  * The server always sets who and when, and checks the action against the SRS 2.2 matrix and the actor's forests.
  */
 @Service
 public class AuditService {
-    private static final int SCAN = 5000, MAX_PAGE = 100;
+    private static final int MAX_PAGE = 100;
+    private static final char ESCAPE = '!';
+    private static final Sort NEWEST = Sort.by(Sort.Direction.DESC, "at", "id");
+    private static final List<String> SEARCHED = List.of("actor", "target", "details", "makerComment", "action");
 
     /** Each operational action the screens report, the roles allowed it, and the Ranger permission that also allows it (null: none). */
     private record Rule(Set<UserRole> roles, RangerPermission granted, boolean companyWide) { }
-    private static final Set<UserRole> OPERATIONAL = EnumSet.of(EXECUTIVE_ADMIN, FOREST_ADMIN, RANGER), ADMINS = EnumSet.of(EXECUTIVE_ADMIN, FOREST_ADMIN);
-    // Forest, device and detection-review changes are recorded by FleetService itself, so they cannot be reported from here.
+    private static final Set<UserRole> ADMINS = EnumSet.of(EXECUTIVE_ADMIN, FOREST_ADMIN);
+    // Forest, device and detection-review changes are recorded by FleetService and live video by LiveViewService, so they cannot be reported from here.
     private static final Map<String, Rule> ACTIONS = Map.ofEntries(
-            Map.entry("LIVE_VIEW_STARTED", new Rule(OPERATIONAL, null, false)),
-            Map.entry("LIVE_VIEW_ENDED", new Rule(OPERATIONAL, null, false)),
             Map.entry("NODE_FLAGGED", new Rule(ADMINS, RangerPermission.FLAG_NODES, false)),
             Map.entry("REPAIR_CREATED", new Rule(ADMINS, RangerPermission.MANAGE_REPAIRS, false)),
             Map.entry("REPAIR_UPDATED", new Rule(ADMINS, RangerPermission.MANAGE_REPAIRS, false)),
@@ -44,9 +52,11 @@ public class AuditService {
 
     private final AuditEntryRepository audit;
     private final UserAccountRepository users;
+    private final EntityManager database;
 
-    public AuditService(AuditEntryRepository audit, UserAccountRepository users) {
+    public AuditService(AuditEntryRepository audit, UserAccountRepository users, EntityManager database) {
         this.audit = audit;
+        this.database = database;
         this.users = users;
     }
 
@@ -55,20 +65,22 @@ public class AuditService {
         UserAccount actor = actor(actorName);
         if (actor.getRole() == RANGER) throw denied("Your role cannot view the Audit Log.");
         String words = text(query.q()), action = text(query.action()), forest = text(query.forest());
-        Instant from = query.from(), to = query.to();
-        List<AuditEntry> matching = audit.findCurrent(PageRequest.of(0, SCAN)).stream()
-                .filter(entry -> visible(actor, entry))
-                .filter(entry -> action == null || action.equals(entry.getAction()))
-                .filter(entry -> forest == null || forestsOf(entry).contains(forest))
-                .filter(entry -> from == null || !entry.getAt().isBefore(from))
-                .filter(entry -> to == null || entry.getAt().isBefore(to))
-                .filter(entry -> words == null || String.join(" ", Objects.toString(entry.getActor(), ""), Objects.toString(entry.getTarget(), ""),
-                        Objects.toString(entry.getDetails(), ""), Objects.toString(entry.getMakerComment(), ""), entry.getAction()).toLowerCase(Locale.ROOT).contains(words.toLowerCase(Locale.ROOT)))
-                .toList();
         int size = Math.max(1, Math.min(MAX_PAGE, query.size() == null ? 25 : query.size())), page = Math.max(0, query.page() == null ? 0 : query.page());
-        int start = Math.min(matching.size(), page * size);
-        List<String> actions = audit.findCurrent(PageRequest.of(0, SCAN)).stream().filter(entry -> visible(actor, entry)).map(AuditEntry::getAction).distinct().sorted().toList();
-        return new Page(matching.subList(start, Math.min(matching.size(), start + size)), matching.size(), page, size, actions);
+        Specification<AuditEntry> wanted = visibleTo(actor);
+        if (action != null) wanted = wanted.and((entry, q, cb) -> cb.equal(entry.get("action"), action));
+        if (forest != null) wanted = wanted.and((entry, q, cb) -> inForest(entry, cb, forest));
+        if (query.from() != null) wanted = wanted.and((entry, q, cb) -> cb.greaterThanOrEqualTo(entry.get("at"), query.from()));
+        if (query.to() != null) wanted = wanted.and((entry, q, cb) -> cb.lessThan(entry.get("at"), query.to()));
+        if (words != null) wanted = wanted.and((entry, q, cb) -> cb.or(SEARCHED.stream()
+                .map(field -> cb.like(cb.lower(entry.get(field)), "%" + literal(words.toLowerCase(Locale.ROOT)) + "%", ESCAPE)).toArray(Predicate[]::new)));
+        var found = audit.findAll(wanted, PageRequest.of(page, size, NEWEST));
+        return new Page(found.getContent(), found.getTotalElements(), page, size, actionsSeenBy(actor));
+    }
+
+    /** The newest account changes this person may see, for the Users page. */
+    @Transactional(readOnly = true)
+    public List<AuditEntry> newest(UserAccount actor, int count) {
+        return audit.findAll(visibleTo(actor), PageRequest.of(0, count, NEWEST)).getContent();
     }
 
     /** Records an operational action reported by the screens. */
@@ -99,18 +111,34 @@ public class AuditService {
         return audit.save(entry);
     }
 
-    private static boolean visible(UserAccount actor, AuditEntry entry) {
-        boolean executiveEvent = EXECUTIVE_ADMIN.name().equals(entry.getTargetRole());
-        return switch (actor.getRole()) {
-            case SUPER_ADMIN -> executiveEvent;
-            case EXECUTIVE_ADMIN -> !executiveEvent;
-            case FOREST_ADMIN -> !executiveEvent && forestsOf(entry).stream().anyMatch(actor.getForests()::contains);
-            case RANGER -> false;
+    /** Current entries of this person's share of the log. The database applies it, so every entry is searched, however old. */
+    private static Specification<AuditEntry> visibleTo(UserAccount actor) {
+        return (entry, q, cb) -> {
+            Predicate current = cb.or(cb.isNull(entry.get("archived")), cb.isFalse(entry.get("archived")));
+            Predicate executiveEvent = cb.equal(entry.get("targetRole"), EXECUTIVE_ADMIN.name());
+            Predicate otherEvent = cb.or(cb.isNull(entry.get("targetRole")), cb.notEqual(entry.get("targetRole"), EXECUTIVE_ADMIN.name()));
+            return switch (actor.getRole()) {
+                case SUPER_ADMIN -> cb.and(current, executiveEvent);
+                case EXECUTIVE_ADMIN -> cb.and(current, otherEvent);
+                case FOREST_ADMIN -> cb.and(current, otherEvent, cb.or(actor.getForests().stream().map(forest -> inForest(entry, cb, forest)).toArray(Predicate[]::new)));
+                case RANGER -> cb.disjunction();
+            };
         };
     }
 
-    private static List<String> forestsOf(AuditEntry entry) {
-        return entry.getForests() == null || entry.getForests().isBlank() ? List.of() : List.of(entry.getForests().split(","));
+    /** `forests` holds several ids, comma separated; the commas around it keep F-1 from matching F-10. */
+    private static Predicate inForest(Root<AuditEntry> entry, CriteriaBuilder cb, String forest) {
+        return cb.like(cb.concat(cb.concat(",", entry.<String>get("forests")), ","), "%," + literal(forest) + ",%", ESCAPE);
+    }
+
+    private static String literal(String words) { return words.replace("!", "!!").replace("%", "!%").replace("_", "!_"); }
+
+    private List<String> actionsSeenBy(UserAccount actor) {
+        CriteriaBuilder cb = database.getCriteriaBuilder();
+        CriteriaQuery<String> query = cb.createQuery(String.class);
+        Root<AuditEntry> entry = query.from(AuditEntry.class);
+        query.select(entry.get("action")).distinct(true).where(visibleTo(actor).toPredicate(entry, query, cb)).orderBy(cb.asc(entry.get("action")));
+        return database.createQuery(query).getResultList();
     }
 
     private UserAccount actor(String username) {
@@ -125,6 +153,6 @@ public class AuditService {
     private static ResponseStatusException denied(String message) { return new ResponseStatusException(HttpStatus.FORBIDDEN, message); }
 
     public record Query(String q, String action, String forest, Instant from, Instant to, Integer page, Integer size) { }
-    public record Page(List<AuditEntry> entries, int total, int page, int size, List<String> actions) { }
+    public record Page(List<AuditEntry> entries, long total, int page, int size, List<String> actions) { }
     public record Activity(String action, String forest, String target, String details, String comment, String result) { }
 }

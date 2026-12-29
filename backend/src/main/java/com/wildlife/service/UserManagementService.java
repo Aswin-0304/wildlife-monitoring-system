@@ -43,8 +43,10 @@ public class UserManagementService {
     private final AuditEntryRepository audit;
     private final PasswordEncoder passwordEncoder;
     private final com.wildlife.repository.ForestRepository forestRecords;
+    private final AuditService log;
 
-    public UserManagementService(UserAccountRepository users, AuditEntryRepository audit, PasswordEncoder passwordEncoder, com.wildlife.repository.ForestRepository forestRecords) {
+    public UserManagementService(UserAccountRepository users, AuditEntryRepository audit, PasswordEncoder passwordEncoder, com.wildlife.repository.ForestRepository forestRecords, AuditService log) {
+        this.log = log;
         this.forestRecords = forestRecords;
         this.users = users;
         this.audit = audit;
@@ -185,9 +187,7 @@ public class UserManagementService {
         UserAccount actor = actor(actorName);
         if (actor.getRole() != EXECUTIVE_ADMIN && actor.getRole() != SUPER_ADMIN) throw denied("Your role cannot view the account history.");
         // A Super Admin sees only the history of Executive Admin accounts (FR-AUD-010).
-        return audit.findTop200ByOrderByAtDesc().stream()
-                .filter(entry -> actor.getRole() == EXECUTIVE_ADMIN ? !EXECUTIVE_ADMIN.name().equals(entry.getTargetRole()) : EXECUTIVE_ADMIN.name().equals(entry.getTargetRole()))
-                .toList();
+        return log.newest(actor, 200);
     }
 
     // ---- details ----

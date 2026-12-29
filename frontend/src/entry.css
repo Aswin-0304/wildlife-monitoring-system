@@ -102,6 +102,20 @@
 .page-opening.is-failed>div{box-sizing:border-box;display:grid;justify-items:center;gap:10px;max-width:460px;padding:32px 28px;border:1px solid var(--po-line);border-radius:16px;background:var(--po-panel);text-align:center}
 .page-opening b{color:var(--po-text);font:600 19px/1.35 'DM Sans Variable','DM Sans',system-ui,sans-serif}
 .page-opening button{margin-top:8px;min-height:40px;padding:0 20px;border:1px solid transparent;border-radius:10px;background:var(--po-btn);color:#fff;font:600 14px/1 'DM Sans Variable','DM Sans',system-ui,sans-serif;cursor:pointer;transition:filter .16s}
+.page-opening button:disabled{opacity:.7;cursor:progress}
+.page-opening button.is-plain{border-color:var(--po-line);background:none;color:var(--po-text)}
+.error-screen{min-height:100dvh;gap:22px}
+.error-screen svg{color:var(--po-focus)}
+.error-screen h1{margin:0;color:var(--po-text);font:600 23px/1.3 'DM Sans Variable','DM Sans',system-ui,sans-serif;outline:none}
+.error-screen>div>span{max-width:40ch}.error-screen small{font-size:13px}
+.error-brand{display:flex;align-items:center;gap:10px;margin:0;color:var(--po-text);font:700 15px/1 'DM Sans Variable','DM Sans',system-ui,sans-serif;letter-spacing:.16em}
+.error-brand span{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--po-btn);color:#fff;letter-spacing:0}
+.error-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:0 10px}
+.offline-notice{position:fixed;z-index:60;top:12px;left:50%;translate:-50% 0;box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);padding:10px 16px;border:1px solid #7a5a1c;border-radius:10px;background:#2b2413;color:#f6e3b4;font:400 14px/1.4 'Work Sans Variable','Work Sans',system-ui,sans-serif;box-shadow:0 8px 24px rgb(0 0 0/.28);pointer-events:none}
+.offline-notice:empty{display:none}
+.offline-notice.is-back{border-color:#2f6b4a;background:#12291d;color:#c9efd8}
+.offline-notice[data-theme=light]{border-color:#e2c37c;background:#fff6e0;color:#5c4308}.offline-notice[data-theme=light].is-back{border-color:#9ed0b3;background:#e8f7ee;color:#17553a}
+@media print{.offline-notice{display:none}}
 .page-opening button:hover{filter:brightness(1.12)}.page-opening button:focus-visible{outline:2px solid var(--po-focus);outline-offset:2px}
 
 @media(prefers-reduced-motion:reduce){

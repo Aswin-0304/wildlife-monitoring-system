@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App.jsx';
+import PageBoundary from './components/PageBoundary.jsx';
 import { STATION_APP } from './build.js';
 import { restoreFullscreen } from './desktop.js';
 import './styles.css';
@@ -17,7 +18,7 @@ restoreFullscreen();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <BrowserRouter>
-    <App />
+    <PageBoundary whole><App /></PageBoundary>
     {UpdateNotice && <Suspense fallback={null}><UpdateNotice /></Suspense>}
   </BrowserRouter>
 );

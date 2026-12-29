@@ -2,31 +2,30 @@ import { useState } from 'react';
 import { useWorkspaceReady } from '../../auth/entry.jsx';
 import { useResource } from '../../hooks/useResource.js';
 import ConsoleShell from './ConsoleShell.jsx';
-import { EmptyState, LoadingRows, Message, PageHead, useScope } from './parts.jsx';
+import { EmptyState, ErrorState, LoadingRows, PageHead, useScope } from './parts.jsx';
 import { explain } from '../../services/stations/errors.js';
 
 /**
- * Pages that keep records in the monitoring service's own database (the Spring Boot REST API):
- * detections, alerts, cameras, analytics and reports. They share the console frame and these states.
+ * Pages that show a list of records: detections, alerts, cameras, analytics and reports. They share the console frame and these states.
  */
-export function RecordPage({ user, onLogout, page, title, sub, side, children }) {
+export function RecordPage({ user, onLogout, page, title, sub, side, alerts, children }) {
   const { link } = useScope();
-  return <ConsoleShell user={user} onLogout={onLogout} page={page} crumbs={[['Dashboard', link('/')], [title]]}>
+  return <ConsoleShell user={user} onLogout={onLogout} page={page} alerts={alerts} crumbs={[['Dashboard', link('/')], [title]]}>
     <PageHead title={title} sub={sub}>{side}</PageHead>{children}
   </ConsoleShell>;
 }
 
-/** Loads one list from the REST API; the page counts as open once it has its data or its error. */
-export function useRecords(key, load) {
-  const records = useResource(key, () => load());
+/** Loads one list; the page counts as open once it has its data or its error. */
+export function useRecords(key, load, pollMs) {
+  const records = useResource(key, load, pollMs);
   useWorkspaceReady(Boolean(records.data || records.error), !records.error);
   return records;
 }
 
-/** Loading, error and empty states for a record list. The service's own message is shown when it fails. */
+/** Loading, error and empty states for a record list. */
 export function RecordState({ records, what, empty, rows = 5, children }) {
   if (records.data === null) return records.loading ? <LoadingRows rows={rows}/>
-    : <Message error guide title={`${what} not available`} hint={records.error?.message || 'The monitoring service could not be reached.'}><button type="button" className="bs-button" onClick={records.retry}>Try again</button></Message>;
+    : <ErrorState guide error={records.error} title={`${what} not available`} onRetry={records.retry}/>;
   if (!records.data.length) return <EmptyState guide title={empty[0]} hint={empty[1]}/>;
   return children(records.data);
 }

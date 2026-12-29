@@ -16,7 +16,7 @@ export function useResource(key, load, pollMs = 0) {
   useEffect(() => {
     if (key === null) return undefined;
     const controller = new AbortController();
-    let timer = null;
+    let timer = null, failed = false;
     setState((old) => (old.key === key ? { ...old, loading: true } : { key, ...EMPTY }));
     const schedule = () => { if (pollMs) timer = setTimeout(run, pollMs); };
     async function run() {
@@ -24,15 +24,20 @@ export function useResource(key, load, pollMs = 0) {
       try {
         const data = await loadRef.current({ signal: controller.signal });
         if (controller.signal.aborted) return;
+        failed = false;
         setState({ key, data, error: null, loading: false, loadedAt: Date.now() });
       } catch (error) {
         if (controller.signal.aborted) return;
+        failed = true;
         setState((old) => ({ ...old, error, loading: false }));
       }
       schedule();
     }
+    // What failed while the network was away loads again as soon as it is back.
+    const online = () => { if (failed) setAttempt((value) => value + 1); };
+    window.addEventListener('online', online);
     run();
-    return () => { controller.abort(); clearTimeout(timer); };
+    return () => { controller.abort(); clearTimeout(timer); window.removeEventListener('online', online); };
   }, [key, attempt, pollMs]);
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);

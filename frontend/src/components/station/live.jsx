@@ -1,6 +1,6 @@
 // Live video pieces shared by a station's Live video page and the unified Live monitoring page.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { recordActivity } from '../../api.js';
+import { liveApi } from '../../api.js';
 import { stationSource } from '../../services/stations/index.js';
 import Icon from './Icon.jsx';
 import { EmptyState, ErrorState, LoadingRows, Signal, ago, clock, useNow } from './parts.jsx';
@@ -15,54 +15,64 @@ export const cameraKey = (camera) => camera.key || camera.id;
 /**
  * Streams this person has started, by camera key: { busy } | { url, tracks, until, ms } | { error } | { ended, minutes }.
  * Nothing streams before Go live, and each stream stops by itself at `until`.
- * `stationId` is used for cameras that do not name their own station. `forestOf(stationId)` names the forest for the
- * Audit Log (FR-AUD-012), and `timeoutOf(stationId)` gives the site's stream timeout in minutes (FR-SET-014, FR-VID-008).
+ * `stationId` is used for cameras that do not name their own station. `timeoutOf(stationId)` gives the site's stream
+ * timeout in minutes (FR-SET-014, FR-VID-008). The server opens the record of a view before its video starts, and keeps
+ * the times itself (FR-AUD-012), so there is no video without a record.
  */
-export function useStreams(stationId, offline = false, { forestOf = () => null, timeoutOf = () => null } = {}) {
+export function useStreams(stationId, offline = false, { timeoutOf = () => null } = {}) {
   const [state, setState] = useState({}), controller = useRef(null), open = useRef(new Map());
-  const helpers = useRef({ forestOf, timeoutOf });
-  helpers.current = { forestOf, timeoutOf };
+  const timeout = useRef(timeoutOf);
+  timeout.current = timeoutOf;
   const set = (key, value) => setState((old) => ({ ...old, [key]: value }));
-  const msFor = (id) => { const minutes = Number(helpers.current.timeoutOf(id)); return Number.isFinite(minutes) && minutes > 0 ? minutes * 60000 : STREAM_MS; };
-  const note = (at, action, details, result = 'SUCCESS', closing = false) => recordActivity({ action, forest: helpers.current.forestOf(at.stationId), target: `${at.stationId}/${at.cameraId}`, details, result }, closing);
-  const release = (key, why = 'stopped by the viewer', closing = false) => {
+  const msFor = (id) => { const minutes = Number(timeout.current(id)); return Number.isFinite(minutes) && minutes > 0 ? minutes * 60000 : STREAM_MS; };
+  const stopVideo = (at) => stationSource.stopStream(at.stationId, at.cameraId).catch(() => { /* the server also stops unattended streams */ });
+  /** why: 'stopped' | 'unattended' | 'closed' | 'offline' | 'failed', as LiveViewService names them. */
+  const release = (key, why = 'stopped', closing = false) => {
     const at = open.current.get(key);
     if (!at) return;
     open.current.delete(key);
-    stationSource.stopStream(at.stationId, at.cameraId).catch(() => { /* the server also stops unattended streams */ });
-    note(at, 'LIVE_VIEW_ENDED', `Live video of ${at.cameraId} at ${at.stationId} ended after ${Math.max(1, Math.round((Date.now() - at.since) / 1000))} s, ${why}`, 'SUCCESS', closing);
+    stopVideo(at);
+    liveApi.end(at.view, why, closing);
   };
   useEffect(() => {
     controller.current = new AbortController();
-    const releaseAll = () => { const keys = [...open.current.keys()]; keys.forEach((key) => release(key, 'the page was closed', true)); return keys; };
-    // Closing the tab or window does not unmount the page, so the end of each view is recorded here (FR-AUD-012).
+    const releaseAll = () => { const keys = [...open.current.keys()]; keys.forEach((key) => release(key, 'closed', true)); return keys; };
+    // Closing the tab or window does not unmount the page, so the end of each view is reported here.
     // If the browser brings the page back, those tiles offer Go live again.
     const leaving = () => releaseAll().forEach((key) => set(key, undefined));
     window.addEventListener('pagehide', leaving);
     return () => { window.removeEventListener('pagehide', leaving); controller.current.abort(); releaseAll(); };
   }, []);
   const start = async (camera) => {
-    const { signal } = controller.current, key = cameraKey(camera), at = { stationId: camera.stationId || stationId, cameraId: camera.id, since: Date.now() };
+    const { signal } = controller.current, key = cameraKey(camera), at = { stationId: camera.stationId || stationId, cameraId: camera.id };
     set(key, { busy: true });
     try {
+      const ms = msFor(at.stationId);
+      at.view = (await liveApi.start(at.stationId, at.cameraId, Math.round(ms / 60000))).id;
+      if (signal.aborted) { liveApi.end(at.view, 'closed', true); return; }
       const { streamUrl, tracks } = await stationSource.startStream(at.stationId, at.cameraId, { signal });
       // The page was left while the stream was starting: nobody is watching it.
-      if (signal.aborted) { stationSource.stopStream(at.stationId, at.cameraId).catch(() => { /* the server also stops unattended streams */ }); return; }
+      if (signal.aborted) { stopVideo(at); liveApi.end(at.view, 'closed', true); return; }
       open.current.set(key, at);
-      const ms = msFor(at.stationId);
       set(key, { url: streamUrl, tracks, ms, until: Date.now() + ms });
-      note(at, 'LIVE_VIEW_STARTED', `Started live video of ${at.cameraId} at ${at.stationId}`);
     } catch (error) {
-      if (signal.aborted) return;
-      set(key, { error });
-      note(at, 'LIVE_VIEW_STARTED', `Live video of ${at.cameraId} at ${at.stationId} could not start`, 'FAILURE');
+      if (at.view) liveApi.end(at.view, signal.aborted ? 'closed' : 'failed', signal.aborted);
+      if (!signal.aborted) set(key, { error });
     }
   };
-  const stop = (key, ended = false) => { const minutes = Math.round((state[key]?.ms || STREAM_MS) / 60000); release(key, ended ? `unattended for ${minutes} minutes` : undefined); set(key, ended ? { ended, minutes } : undefined); };
-  const keep = (key) => setState((old) => (old[key]?.url ? { ...old, [key]: { ...old[key], until: Date.now() + (old[key].ms || STREAM_MS) } } : old));
+  const stop = (key, ended = false, why = 'stopped') => { const minutes = Math.round((state[key]?.ms || STREAM_MS) / 60000); release(key, ended ? 'unattended' : why); set(key, ended ? { ended, minutes } : undefined); };
+  /** Restarts the countdown once the server has done the same; until then the old one keeps running. */
+  const keep = async (key) => {
+    const at = open.current.get(key);
+    if (!at) return;
+    try {
+      await liveApi.keep(at.view);
+      setState((old) => (old[key]?.url ? { ...old, [key]: { ...old[key], until: Date.now() + (old[key].ms || STREAM_MS) } } : old));
+    } catch (error) { if (error.status === 404 && open.current.get(key) === at) stop(key, true); }
+  };
   const live = Object.keys(state).filter((key) => state[key]?.url);
-  useEffect(() => { if (offline) live.forEach((key) => stop(key)); }, [offline]);
-  return { state, start, stop, keep, live, count: live.length, fail: (key) => { release(key, 'playback failed'); set(key, { error: new Error('Playback failed') }); } };
+  useEffect(() => { if (offline) live.forEach((key) => stop(key, false, 'offline')); }, [offline]);
+  return { state, start, stop, keep, live, count: live.length, fail: (key) => { release(key, 'failed'); set(key, { error: new Error('Playback failed') }); } };
 }
 
 /** The newest detection of each camera, if it is recent enough to highlight. `keyOf` names the camera of a detection. */

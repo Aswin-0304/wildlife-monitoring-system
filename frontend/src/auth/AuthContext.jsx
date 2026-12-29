@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { authApi, refreshCsrf, resetCsrf } from '../api.js';
+import { authApi, liveApi, refreshCsrf, resetCsrf } from '../api.js';
+import { describeError } from '../services/stations/errors.js';
 
 const AuthContext = createContext(null);
 
@@ -32,7 +33,8 @@ export function AuthProvider({ children }) {
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
-  const [connectionError, setConnectionError] = useState('');
+  const [connectionError, setConnectionError] = useState(null);   // { kind, title, hint, reference } while the server cannot be asked
+  const [ended, setEnded] = useState(false);                        // the server ended the session while it was in use
   const [returning, setReturning] = useState(wasSignedIn);
   const [stage, setStage] = useState('connecting');   // 'connecting' to the server, then 'verifying' the session
   const [waiting, setWaiting] = useState({ count: 0, slow: false });
@@ -66,13 +68,13 @@ export function AuthProvider({ children }) {
 
   const checkSession = useCallback(async () => {
     const epoch = epochRef.current;
-    setConnectionError(''); setStage('connecting');
+    setStage('connecting');   // an earlier error stays on screen until the server has answered
     try {
       if (storage.get()) {
         await refreshCsrf();
         await serverLogout();
-        if (storage.get()) throw Object.assign(new Error('The server could not be reached.'), { status: 0 });
-        if (epoch === epochRef.current) setUser(null);
+        if (storage.get()) throw Object.assign(new Error('The server could not be reached.'), { status: 0, kind: 'network' });
+        if (epoch === epochRef.current) { setUser(null); setConnectionError(null); }
         return null;
       }
       await refreshCsrf();
@@ -80,14 +82,15 @@ export function AuthProvider({ children }) {
       const account = await authApi.me();
       if (epoch !== epochRef.current || storage.get()) return null;
       markReturning(true);
+      setConnectionError(null);
       setUser(account);
       return account;
     } catch (error) {
       // The answer to an older check must not disturb a sign-in that has started since.
       if (epoch !== epochRef.current) return null;
       setUser(null);
-      if (error.status === 401) markReturning(false);
-      else setConnectionError(error.message || 'The server could not be reached.');
+      if (error.status === 401) { markReturning(false); setReturning(false); setConnectionError(null); }
+      else setConnectionError({ kind: error.kind || 'server', reference: error.reference, ...describeError(error) });
       return null;
     } finally {
       setReady(true);
@@ -106,7 +109,8 @@ export function AuthProvider({ children }) {
     epochRef.current += 1;
     storage.set();
     markSignedOut(true);
-    markReturning(false);
+    markReturning(false); setReturning(false);
+    await liveApi.endAll();   // the record of live video closes while the server still knows who is asking
     // Wait (with the Sign out button in its loading state) for the server to revoke the JWT and expire the HttpOnly
     // cookie. If it cannot be reached in time the marker stays: the session still ends here, is never restored from the
     // cookie, and the server logout is retried on the next page load or when the connection returns.
@@ -121,7 +125,9 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     refreshSession();
-    const expired = () => { epochRef.current += 1; markReturning(false); setUser(null); };
+    const expired = () => { epochRef.current += 1; markReturning(false); setReturning(false); setUser(null); };
+    // The server no longer accepts the session (expired, deactivated or a new password). Not while signing out.
+    const refused = () => { if (storage.get()) return; setEnded(true); expired(); };
     // Another tab signed out (marker added) - end this tab's session too.
     const crossTab = (event) => { if (event.key === PENDING_LOGOUT_KEY && event.newValue) expired(); };
     // A page restored from the back/forward cache may still show a session that has since ended. Hide protected content
@@ -137,12 +143,12 @@ export function AuthProvider({ children }) {
     // A sign-out whose server call failed (offline, server down) is retried as soon as the connection is back, so the
     // auth cookie is revoked and cleared without waiting for the next page load.
     const online = () => { if (storage.get()) serverLogout(); };
-    window.addEventListener('zovive:unauthorized', expired);
+    window.addEventListener('zovive:unauthorized', refused);
     window.addEventListener('storage', crossTab);
     window.addEventListener('pageshow', restored);
     window.addEventListener('online', online);
     return () => {
-      window.removeEventListener('zovive:unauthorized', expired);
+      window.removeEventListener('zovive:unauthorized', refused);
       window.removeEventListener('storage', crossTab);
       window.removeEventListener('pageshow', restored);
       window.removeEventListener('online', online);
@@ -150,7 +156,7 @@ export function AuthProvider({ children }) {
   }, [refreshSession]);
 
   const signIn = useCallback((identifier, password, rememberMe) => watched(async () => {
-    setConnectionError('');
+    setConnectionError(null);
     // The form can be used while the session check is still waiting for the server. If that check has an earlier sign-out
     // to finish, it finishes first, exactly as when the form only appeared afterwards.
     if (storage.get() && checkRef.current) await checkRef.current;
@@ -162,6 +168,7 @@ export function AuthProvider({ children }) {
     storage.clear();
     markSignedOut(false);
     markReturning(true);
+    setEnded(false);
     setUser(result.user);
     return result.user;
   }), [watched]);
@@ -169,8 +176,8 @@ export function AuthProvider({ children }) {
   // While `checking`, nothing protected and no login form is shown: a session probably exists and the server is asked first.
   const checking = !ready && (returning || Boolean(user));
   const slow = waiting.slow;
-  const value = useMemo(() => ({ user, checking, stage, slow, connectionError, refreshSession, signIn, signOut }),
-    [user, checking, stage, slow, connectionError, refreshSession, signIn, signOut]);
+  const value = useMemo(() => ({ user, checking, stage, slow, returning, ended, connectionError, refreshSession, signIn, signOut }),
+    [user, checking, stage, slow, returning, ended, connectionError, refreshSession, signIn, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

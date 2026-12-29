@@ -1,6 +1,6 @@
 // Sample data with the same functions and shapes as apiSource.js. Names are deliberately neutral ("Sample Forest A"), so
 // nobody can mistake them for a real place. Totals are counted from the same records, so every screen agrees.
-import { StationDataError } from '../errors.js';
+import { StationDataError, kindForStatus } from '../errors.js';
 import { SITE_DEFAULTS, toAlerts, toCameras, toDetections, toDevices, toEvents, toFence, toNodes, toForests, toOnboarding, toOverview, toRepair, toRepairs, toSiteSettings, toStation, toStations, toStream } from '../mappers.js';
 import { fleetApi } from '../../../api.js';
 import { resetStore, save, seedNewDevices, store } from './mockStore.js';
@@ -47,7 +47,7 @@ const seesAll = () => viewerForests === null;
 // records; the stations' readings stay sample data. They are loaded once per account and again when older than 15 s.
 let fleet = { user: null, at: 0, loading: null };
 const toStationError = (error) => error instanceof StationDataError ? error
-  : new StationDataError(error?.status === 403 ? 'forbidden' : error?.status === 404 ? 'not-found' : error?.status === 400 ? 'invalid' : 'network', error?.message);
+  : new StationDataError([400, 409].includes(error?.status) ? 'invalid' : error?.kind || (error?.status ? kindForStatus(error.status) : 'network'), error?.message);
 function applyFleet({ forests, placements, devices, reviews }) {
   const state = store();
   state.forests = forests.map(({ id, name, region }) => ({ id, name, region: region || null }));
@@ -102,7 +102,8 @@ const REGISTRATION = {
   'SAMPLE-C1': { status: 'registered', at: before(60 * 24 * 90), certificate: { status: 'valid', expiresAt: days(275) } },
   'SAMPLE-C2': { status: 'pending', at: before(95), certificate: { status: 'none', expiresAt: null } },
 };
-const forestOf = (station) => store().stationForest[station.id] || station.forestId;
+// The server names only the stations of this person's forests: one it leaves out was moved away, or was never theirs.
+const forestOf = (station) => store().stationForest[station.id] || (seesAll() ? station.forestId : null);
 const forestName = (station) => forestList().find((forest) => forest.id === forestOf(station))?.name || forestOf(station);
 const visible = () => STATIONS.filter((station) => seesAll() || viewerForests.includes(forestOf(station)));
 const siteValues = (station) => ({ ...SITE_DEFAULTS, ...(store().siteSettings[station.id]?.values || {}) });
@@ -203,21 +204,24 @@ const rawAlerts = (station, scenario) => {
 };
 // FR-DSH-008 to 011 and FR-HIS-001: two weeks of history, camera sightings with their photo and fence events with distance.
 const HISTORY_SPECIES = ['Elephant', 'Sambar deer', 'Wild boar', 'Gaur', 'Tiger', 'Leopard', 'Spotted deer', 'Sloth bear'];
+const pastDetections = (station) => {
+  const n = STATIONS.indexOf(station);
+  return station.cameras ? Array.from({ length: 14 }, (_, day) => [0, 1].slice(0, 1 + ((day + n) % 2)).map((k) => {
+    const camera = (day * 3 + k + n) % station.cameras, id = `${station.id}-H${day}-${k}`;
+    return { id, species: HISTORY_SPECIES[(day * 2 + k + n) % HISTORY_SPECIES.length], confidence: 78 + ((day * 7 + k * 5 + n) % 20), cameraId: `CAM-${two(camera)}`,
+      imageUrl: `${IMG}/${PICTURES[camera] || 'tiger'}.webp`, detectedAt: before((day + 1) * 1440 + k * 310 + n * 47), review: store().reviews[id] || null };
+  })).flat() : [];
+};
 const rawEvents = (scenario) => (scenario === 'empty' ? [] : visible().filter((station) => !isOffline(station, scenario)).flatMap((station) => {
   const from = { stationId: station.id, forestName: forestName(station) }, n = STATIONS.indexOf(station);
-  const picture = (camera) => `${IMG}/${PICTURES[camera] || 'tiger'}.webp`;
-  const past = station.cameras ? Array.from({ length: 14 }, (_, day) => [0, 1].slice(0, 1 + ((day + n) % 2)).map((k) => {
-    const camera = (day * 3 + k + n) % station.cameras, species = HISTORY_SPECIES[(day * 2 + k + n) % HISTORY_SPECIES.length];
-    return { ...from, id: `E-${station.id}-H${day}-${k}`, product: 'vision', kind: 'sighting', species, confidence: 78 + ((day * 7 + k * 5 + n) % 20), cameraId: `CAM-${two(camera)}`, imageUrl: picture(camera), at: before((day + 1) * 1440 + k * 310 + n * 47) };
-  })).flat() : [];
   const fencePast = station.fenceNodes ? Array.from({ length: 5 }, (_, i) => (i % 2
     ? { ...from, id: `E-${station.id}-F${i}`, product: 'fence', kind: 'fence-breach', title: 'Wire break found', breakDistanceM: 180 + i * 95 + n * 30, nodeId: `FN-${two(i % station.fenceNodes)}`, at: before((i * 3 + 2) * 1440 + n * 60) }
     : { ...from, id: `E-${station.id}-F${i}`, product: 'fence', kind: 'fence-touch', title: 'Animal touched the fence', nodeId: `FN-${two(i % station.fenceNodes)}`, at: before((i * 3 + 1) * 1440 + n * 90) })) : [];
   return [
-    ...rawDetections(station, scenario).items.map((row) => ({ ...from, id: `E-${row.id}`, product: 'vision', kind: 'sighting', species: row.review?.status === 'corrected' ? row.review.species : row.species, confidence: row.confidence, cameraId: row.cameraId, imageUrl: row.imageUrl, at: row.detectedAt })),
+    ...[...rawDetections(station, scenario).items, ...pastDetections(station)].map((row) => ({ ...from, id: `E-${row.id}`, detectionId: row.id, product: 'vision', kind: 'sighting', species: row.review?.status === 'corrected' ? row.review.species : row.species, originalSpecies: row.species, review: row.review, confidence: row.confidence, cameraId: row.cameraId, imageUrl: row.imageUrl, at: row.detectedAt })),
     ...(station.fenceNodes ? [{ ...from, id: `E-${station.id}-touch`, product: 'fence', kind: 'fence-touch', title: 'Animal touched the fence', nodeId: 'FN-02', at: before(48 + n * 9) }] : []),
     ...(cut(station, scenario) ? [{ ...from, id: `E-${station.id}-cut`, product: 'fence', kind: 'fence-breach', title: 'Wire cut', breakDistanceM: 640, nodeId: 'FN-02', at: before(3) }] : []),
-    ...past, ...fencePast,
+    ...fencePast,
   ];
 }));
 
@@ -300,7 +304,7 @@ export const mockSource = {
   // FR-DET-007/008: Confirm or Wrong Species, recorded on the server against the detection (Executive Admin only).
   reviewDetection: async (id, detectionId, { action, species }, { signal } = {}) => {
     await syncFleet();
-    const station = find(id), item = rawDetections(station, 'normal').items.find((row) => row.id === detectionId);
+    const station = find(id), item = [...rawDetections(station, 'normal').items, ...pastDetections(station)].find((row) => row.id === detectionId);
     if (!item) throw new StationDataError('not-found');
     await wait(150, signal);
     await saveOnServer(() => fleetApi.review(detectionId, { stationId: station.id, forestId: forestOf(station), action: action === 'confirm' ? 'confirm' : 'correct',

@@ -184,6 +184,10 @@ export const toEvent = (raw) => ({
   cameraId: text(raw.cameraId),
   nodeId: text(raw.nodeId),
   imageUrl: url(raw.imageUrl),
+  // A sighting can be confirmed or corrected (FR-DET-007, 008): its detection, what the camera reported, and the answer so far.
+  detectionId: text(raw.detectionId),
+  originalSpecies: text(raw.originalSpecies) || text(raw.species),
+  review: toReview(raw.review),
 });
 
 const CERTIFICATE = ['valid', 'expiring', 'expired', 'revoked', 'suspended', 'pending', 'none'];

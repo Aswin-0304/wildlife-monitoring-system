@@ -1,4 +1,4 @@
-import { Component, createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 
 /** Length of the fade from the login forest (or the loading screen) into the workspace. */
 export const REVEAL_MS = 480;
@@ -68,13 +68,3 @@ export function useSteadyFrames(active, limit = 900) {
 
 /** The theme chosen in the console, for the few messages shown without its frame. */
 export const consoleTheme = () => { try { return localStorage.getItem('zovive.theme') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } };
-
-/** A page whose code cannot be downloaded (connection lost, or a new version was published) gets a message, not a blank screen. */
-export class PageBoundary extends Component {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  render() {
-    if (!this.state.failed) return this.props.children;
-    return <main className="page-opening is-failed" data-theme={consoleTheme()} role="alert"><Opened/><div><b>This page could not be opened</b><span>Check your internet connection, then reload.</span><button type="button" onClick={() => window.location.reload()}>Reload</button></div></main>;
-  }
-}

@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { api } from '../api.js';
 import { can, roleLabel } from '../auth/roles.js';
 import { printReport } from '../desktop.js';
 import { formatDate, formatDateTime } from '../settings/workspace.js';
 import { DataTable, Resource, Stat, Status, ago, useScope } from '../components/station/parts.jsx';
+import { dayOf, sightings } from '../components/station/sightings.js';
 import { RecordPage, RecordState, useRecords } from '../components/station/records.jsx';
 import { useResource } from '../hooks/useResource.js';
 import { stationSource } from '../services/stations/index.js';
@@ -15,7 +15,10 @@ const NO_FILTERS = { species: '', from: '', to: '' };
 export default function Analytics({ user, onLogout }) {
   const report = can(user, 'reports');
   const [filters, setFilters] = useState(NO_FILTERS);
-  const records = useRecords(`analytics:${JSON.stringify(filters)}`, () => api.detections(filters));
+  const { scenario } = useScope();
+  // The same events as Events & history, so every page counts the same detections.
+  const events = useRecords(`analytics-events:${scenario}`, stationSource.getEvents);
+  const records = { ...events, data: useMemo(() => events.data && sightings(events.data, filters), [events.data, filters]) };
   const rows = records.data || [], filter = (name) => (event) => setFilters({ ...filters, [name]: event.target.value });
 
   const bySpecies = useMemo(() => {
@@ -26,7 +29,7 @@ export default function Analytics({ user, onLogout }) {
   // Records without a valid time are left out of the per-day chart instead of breaking the page.
   const byDay = useMemo(() => {
     const counts = {};
-    rows.forEach((row) => { const day = typeof row.detectedAt === 'string' ? row.detectedAt.slice(0, 10) : ''; if (/^\d{4}-\d{2}-\d{2}$/.test(day)) counts[day] = (counts[day] || 0) + 1; });
+    rows.forEach((row) => { const day = dayOf(row.at); if (day) counts[day] = (counts[day] || 0) + 1; });
     return Object.entries(counts).sort().map(([day, count]) => ({ day, count }));
   }, [rows]);
   const scored = rows.filter((row) => typeof row.confidence === 'number');
@@ -61,21 +64,19 @@ export default function Analytics({ user, onLogout }) {
       {chart('Detections per species', <BarChart data={bySpecies} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="species" tickLine={false}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip/><Bar dataKey="count" name="Detections" fill="var(--primary)" isAnimationActive={false} radius={[6, 6, 0, 0]} maxBarSize={44}/></BarChart>)}
       {chart('Detections per day', <LineChart data={byDay} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="day" tickLine={false} tickFormatter={dayWords}/><YAxis allowDecimals={false} tickLine={false}/><Tooltip labelFormatter={dayWords}/><Line type="monotone" dataKey="count" name="Detections" stroke="var(--primary)" isAnimationActive={false} strokeWidth={2.5} dot={{ r: 3 }}/></LineChart>)}
     </div>
-    <FenceAnalytics from={filters.from} to={filters.to}/>
+    <FenceAnalytics events={events} from={filters.from} to={filters.to}/>
   </RecordPage>;
 }
 
 const dayWords = (day) => formatDate(`${day}T12:00:00`);
 const KINDS = { 'fence-breach': 'Wire breaks', 'fence-touch': 'Animal touches' };
-const dayOf = (iso) => (typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10) : '');
 
 /**
  * Fence analytics (SRS FR-FEN): wire breaks and animal touches from the events log, within the chosen dates, and each
  * fence station's power now. Station data comes from the same source as the station pages (sample data until the API).
  */
-function FenceAnalytics({ from, to }) {
+function FenceAnalytics({ events, from, to }) {
   const { scenario } = useScope();
-  const events = useResource(`analytics-fence-events:${scenario}`, stationSource.getEvents);
   // Current power of every fence station; an offline station has no fresh reading.
   const power = useResource(`analytics-fence-power:${scenario}`, async (options) => {
     const stations = (await stationSource.listStations(options)).filter((station) => station.products.includes('fence'));

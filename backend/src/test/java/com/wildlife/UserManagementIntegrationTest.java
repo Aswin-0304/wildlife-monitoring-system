@@ -126,7 +126,7 @@ class UserManagementIntegrationTest {
         assertTrue(login("ranger-a").isEmpty());
         call("fa-a", patch("/api/users/" + rangerA), "{\"active\":true}").andExpect(status().isOk());
         assertTrue(login("ranger-a").isPresent());
-        var entry = audit.findTop200ByOrderByAtDesc().stream().filter(row -> row.getAction().equals("ACCOUNT_DEACTIVATED")).findFirst().orElseThrow();
+        var entry = audit.findAll().stream().filter(row -> row.getAction().equals("ACCOUNT_DEACTIVATED")).findFirst().orElseThrow();
         assertEquals("fa-a", entry.getActor());
         assertEquals("Left the team", entry.getMakerComment());
     }
@@ -154,7 +154,7 @@ class UserManagementIntegrationTest {
         call("ranger-a", put("/api/users/me/password"), mapper.writeValueAsString(Map.of("current", PASSWORD, "next", next))).andExpect(status().isNoContent());
         mvc.perform(get("/api/auth/me").cookie(session)).andExpect(status().isUnauthorized());
         assertTrue(login("ranger-a").isEmpty());
-        var entry = audit.findTop200ByOrderByAtDesc().stream().filter(row -> row.getAction().equals("PASSWORD_CHANGED")).findFirst().orElseThrow();
+        var entry = audit.findAll().stream().filter(row -> row.getAction().equals("PASSWORD_CHANGED")).findFirst().orElseThrow();
         assertEquals("ranger-a", entry.getActor());
     }
 

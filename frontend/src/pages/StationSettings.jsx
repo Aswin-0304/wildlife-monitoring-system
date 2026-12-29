@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BASE, usersApi } from '../api.js';
 import { useWorkspaceReady } from '../auth/entry.jsx';
-import { allowed, roleLabel } from '../auth/roles.js';
+import { allowed, can, roleLabel } from '../auth/roles.js';
 import { RecordPage } from '../components/station/records.jsx';
 import { DataTable, Resource, Status, productsLabel, useScope } from '../components/station/parts.jsx';
 import { appVersion, checkForUpdate, inDesktopApp, installUpdate, prefersFullscreen, setFullscreen } from '../desktop.js';
@@ -13,7 +13,7 @@ import { setViewer, stationSource, usingMockData } from '../services/stations/in
 const STATUS = { online: ['Online', 'ok'], offline: ['Offline', 'bad'], unknown: ['Not known', 'muted'] };
 
 /**
- * Settings of the base station application, for Forest Admins and Rangers. Only what belongs to this person and their
+ * Settings of the base station application, for every role with forest data. Only what belongs to this person and their
  * own base stations: company-wide settings stay with the Executive Admin on the website.
  */
 export default function StationSettings({ user, onLogout }) {
@@ -59,7 +59,7 @@ function Account({ user, onLogout }) {
     <dl className="bs-settings-facts">
       <div><dt>Name</dt><dd>{user.fullName || '—'}</dd></div><div><dt>Username</dt><dd>{user.username}</dd></div>
       <div><dt>Email</dt><dd>{user.email || '—'}</dd></div><div><dt>Role</dt><dd>{roleLabel(user.role, user.forests)}</dd></div>
-      <div><dt>Forests</dt><dd>{(user.forests || []).join(', ') || '—'}</dd></div>
+      <div><dt>Forests</dt><dd>{can(user, 'company') ? 'All forests' : (user.forests || []).join(', ') || '—'}</dd></div>
     </dl>
     <p className="bs-settings-note">Your name, email and forests are changed by your administrator.</p>
     {message && <div className={`bs-feedback is-banner ${message.ok ? '' : 'is-error'}`} role={message.ok ? 'status' : 'alert'}>{message.text}</div>}

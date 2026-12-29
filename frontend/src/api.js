@@ -1,11 +1,15 @@
+import { kindForStatus } from './services/stations/errors.js';
+
 export const BASE = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 let csrfToken = '';
 
 class ApiError extends Error {
-  constructor(message, status, problems = null) {
+  constructor(message, status, { problems = null, reference = null, kind = kindForStatus(status) } = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.kind = kind;             // selects the message of services/stations/errors.js
+    this.reference = reference;   // where the server's log describes an unexpected error
     this.problems = problems;   // field → message, when the server says which values are wrong
   }
 }
@@ -19,7 +23,8 @@ async function send(url, options, timeoutMs) {
   try {
     return await fetch(url, { ...options, credentials: 'include', cache: 'no-store', signal: controller?.signal });
   } catch (error) {
-    throw new ApiError(error?.name === 'AbortError' ? 'The server took too long to respond.' : 'The server could not be reached.', 0);
+    const late = error?.name === 'AbortError';
+    throw new ApiError(late ? 'The server took too long to respond.' : 'The server could not be reached.', 0, { kind: late ? 'timeout' : 'network' });
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -31,7 +36,7 @@ export function refreshCsrf() {
   if (!csrfRequest) {
     csrfRequest = (async () => {
       const response = await send(`${BASE}/api/auth/csrf`, {}, WAKE_TIMEOUT_MS);
-      if (!response.ok) throw new ApiError(`The server is not ready yet (${response.status}).`, response.status);
+      if (!response.ok) throw new ApiError('The server is not ready yet.', response.status, { reference: (await response.json().catch(() => null))?.reference });
       const body = await response.json();
       csrfToken = body.token || '';
       return csrfToken;
@@ -63,12 +68,12 @@ async function request(path, options = {}) {
     return request(path, { ...options, csrfRetried: true });
   }
   if (!response.ok) {
-    let message = `Request failed (${response.status})`, problems = null;
-    try { const body = await response.json(); if (body.message) message = body.message; if (body.problems) problems = body.problems; } catch { /* Non-JSON security errors are expected. */ }
+    let message = 'The request could not be completed. Try again in a moment.', problems = null, reference = null;
+    try { const body = await response.json(); if (body.message) message = body.message; if (body.problems) problems = body.problems; if (body.reference) reference = body.reference; } catch { /* Non-JSON security errors are expected. */ }
     if (response.status === 401 && !['/api/auth/login', '/api/auth/me', '/api/auth/csrf', '/api/auth/logout'].includes(path)) {
       window.dispatchEvent(new Event('zovive:unauthorized'));
     }
-    throw new ApiError(message, response.status, problems);
+    throw new ApiError(message, response.status, { problems, reference });
   }
   return response.status === 204 ? null : response.json();
 }
@@ -94,11 +99,29 @@ export const auditApi = {
     if (to) params.set('to', new Date(new Date(`${to}T00:00:00`).getTime() + 86400000).toISOString());
     return request(`/api/audit?${params}`);
   },
-  // `closing`: the page is going away, so the browser is asked to finish the request without it.
-  record: (entry, closing = false) => request('/api/audit/activity', { method: 'POST', body: JSON.stringify(entry), keepalive: closing }),
+  record: (entry) => request('/api/audit/activity', { method: 'POST', body: JSON.stringify(entry) }),
 };
 /** Records an operational action; a failure to record never undoes or blocks the action itself. */
-export const recordActivity = (entry, closing) => auditApi.record(entry, closing).catch(() => null);
+export const recordActivity = (entry) => auditApi.record(entry).catch(() => null);
+
+/**
+ * Live video views. The server keeps who watched which camera and for how long (SRS FR-AUD-012); a view that is never
+ * ended here is ended there when its time runs out.
+ */
+const openViews = new Set();
+export const liveApi = {
+  start: async (stationId, cameraId, minutes) => {
+    const view = await request('/api/live-views', { method: 'POST', body: JSON.stringify({ stationId, cameraId, minutes }) });
+    openViews.add(view.id);
+    return view;
+  },
+  keep: (id) => request(`/api/live-views/${encodeURIComponent(id)}`, { method: 'PUT' }),
+  // `closing`: the page is going away, so the browser is asked to finish the request without it.
+  end: (id, reason, closing = false) => (openViews.delete(id)
+    ? request(`/api/live-views/${encodeURIComponent(id)}?reason=${reason}`, { method: 'DELETE', keepalive: closing, ...(!closing && { timeoutMs: 5000 }) }).catch(() => null) : Promise.resolve(null)),
+  /** Before signing out: afterwards the server no longer accepts them. */
+  endAll: () => Promise.all([...openViews].map((id) => liveApi.end(id, 'closed'))),
+};
 
 /** Accounts. The server decides what each role may see and change (SRS section 2.2); these only send the request. */
 export const usersApi = {

@@ -1,6 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { authApi } from '../api.js';
+import { explain } from '../services/stations/errors.js';
 import { signedOutThisTab, useAuth } from '../auth/AuthContext.jsx';
 import AuthIcon from '../components/AuthIcons.jsx';
 import ForestGlass from '../components/ForestGlass.jsx';
@@ -24,7 +25,7 @@ const BUTTON = { idle: 'Enter the field workspace', busy: 'Authenticating creden
 
 /** entered: the user is signed in and the workspace is being opened behind this page. onIntent: someone starts to use the form. */
 export default function LoginPage({ entered = false, onIntent }) {
-  const { signIn, connectionError, slow, refreshSession } = useAuth();
+  const { signIn, connectionError, ended, slow, refreshSession } = useAuth();
   const [identifier, setIdentifier] = useState(''), [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false), [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [forgotOpen, setForgotOpen] = useState(false), [forgotNote, setForgotNote] = useState(''), [forgotBusy, setForgotBusy] = useState(false), [registerHelp, setRegisterHelp] = useState(false);
@@ -101,7 +102,7 @@ export default function LoginPage({ entered = false, onIntent }) {
     try {
       await signIn(identifier.trim(), password, rememberMe);
     } catch (loginError) {
-      setError(loginError.status === 401 ? 'Those sign-in details were not recognized. Check them and try again.' : loginError.status === 0 ? `${loginError.message} Check your connection and try again.` : loginError.message || 'Unable to sign in right now. Try again shortly.');
+      setError(loginError.status === 401 ? 'Those sign-in details were not recognized. Check them and try again.' : explain(loginError));
     } finally { submitting.current = false; setBusy(false); }
   };
   // FR-USR-006: the request goes to the person's administrator, who sets a new password on the Users page.
@@ -145,8 +146,9 @@ export default function LoginPage({ entered = false, onIntent }) {
       </section>
     </div>
     {!entered && location.state?.reason === 'idle' && !connectionError && <div className="auth-notice" role="status">You were signed out after a period without activity. Sign in again to continue.</div>}
+    {!entered && ended && location.state?.reason !== 'idle' && !connectionError && <div className="auth-notice" role="status">Your session has ended. Sign in again to continue where you were.</div>}
     {!entered && (connectionError || slow) && <div className={`auth-notice ${connectionError ? 'is-error' : ''}`} role="status">{connectionError
-      ? <><span><b>{connectionError}</b> Check your internet connection, then try again.{import.meta.env.DEV && ' (Development: is backend\\start-local.ps1 running?)'}</span><button type="button" onClick={retry} disabled={retrying}>{retrying ? 'Connecting…' : 'Try again'}</button></>
+      ? <><span><b>{connectionError.title}.</b> {connectionError.hint}</span><button type="button" onClick={retry} disabled={retrying}>{retrying ? 'Connecting…' : 'Try again'}</button></>
       : <><i className="auth-ring"/><span><b>The server is starting.</b> After a quiet period this can take up to a minute. {busy ? 'You will be signed in as soon as it answers.' : 'You can fill in your details meanwhile.'}</span></>}</div>}
     <div className="auth-video-label"><i/> {introComplete ? 'CINEMATIC RAINFOREST' : 'FIELD OFFICER ARRIVING'} <span>·</span> NORTH CANOPY</div>
     <footer className="auth-footer"><span>OBSERVING THE WILD · PROTECTING WHAT MATTERS</span><span className="auth-footer-credit">ZOVIVE · NORTH CANOPY</span></footer>

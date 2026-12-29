@@ -39,10 +39,12 @@ public class DetectionService {
 
     @Transactional
     public Detection update(String username, Long id, Detection d) {
-        UserAccount actor = access.editor(username);
+        UserAccount actor = access.executive(username);
         Detection existing = find(actor, id);
         String before = existing.getSpecies() + ", " + existing.getConfidence() + "%, " + existing.getDetectedAt();
         if (d.getForestId() != null) existing.setForestId(access.target(actor, d.getForestId()));
+        // What the camera model reported is kept the first time the species is changed.
+        if (existing.getOriginalSpecies() == null && !existing.getSpecies().equals(d.getSpecies())) existing.setOriginalSpecies(existing.getSpecies());
         existing.setSpecies(d.getSpecies());
         existing.setConfidence(d.getConfidence());
         existing.setLocation(d.getLocation());
@@ -55,7 +57,7 @@ public class DetectionService {
 
     @Transactional
     public void delete(String username, Long id) {
-        UserAccount actor = access.editor(username);
+        UserAccount actor = access.executive(username);
         Detection existing = find(actor, id);
         access.record(actor, "DETECTION_DELETED", existing.getForestId(), "detection " + id, "Deleted detection of " + existing.getSpecies() + " at " + existing.getDetectedAt());
         repo.delete(existing);
@@ -63,7 +65,7 @@ public class DetectionService {
 
     // A record of another forest looks the same as one that does not exist.
     private Detection find(UserAccount actor, Long id) {
-        return repo.findById(id).filter(row -> access.sees(actor, row.getForestId()))
+        return repo.findById(id).filter(row -> !Boolean.TRUE.equals(row.getArchived()) && access.sees(actor, row.getForestId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Detection not found"));
     }
 }

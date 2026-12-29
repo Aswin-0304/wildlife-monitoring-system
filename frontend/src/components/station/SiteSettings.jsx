@@ -71,8 +71,8 @@ export default function SiteSettings({ station, resource, user }) {
               <small>{problems[field.key] ? <b className="is-bad" role="alert">{problems[field.key]}</b> : field.hint}</small></label>}
           {data.pending && String(data.pending[field.key]) !== String(data.values[field.key]) && <small className="is-warn">In force now: {label(field, data.values[field.key])}</small>}
         </div>)}
-        {station.products.includes('vision') && <p className="bs-settings-note">Night vision is always on for every camera (FR-SET-016).</p>}
-        <p className="bs-settings-note">Alerts from the station are never sent by email (FR-SET-024).</p>
+        {station.products.includes('vision') && <p className="bs-settings-note">Night vision is always on for every camera.</p>}
+        <p className="bs-settings-note">Alerts from the station are never sent by email.</p>
       </div></section>
     </fieldset>
     <div className="bs-settings-bar"><span>{changed.length ? `${changed.length} unsaved ${changed.length === 1 ? 'change' : 'changes'}` : 'No unsaved changes'}</span>

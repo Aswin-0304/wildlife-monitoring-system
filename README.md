@@ -6,7 +6,7 @@ React + Vite dashboard, Spring Boot 3.3.5 REST API, and MySQL. The sample system
 
 - [Project status](#project-status) · [Folder structure](#folder-structure) · [Frontend: set up, build and test](#frontend-set-up-build-and-test)
 - [Ranger character and animation assets](#ranger-character-and-animation-assets) · [Remaining integration work](#remaining-integration-work)
-- [Authentication](#authentication) · [Station desktop app](#station-desktop-app-forest-admin-and-ranger)
+- [Authentication](#authentication) · [Station desktop app](#station-desktop-app)
 
 ## Project status
 
@@ -130,9 +130,9 @@ npm run dev
 
 Open `http://localhost:5173`. `frontend/.env.development` holds the development settings (public, no secrets); `frontend/.env.production` is used only for production builds and stays private; `VITE_API_URL` defaults to `http://localhost:8080`.
 
-## Station desktop app (Forest Admin and Ranger)
+## Station desktop app
 
-The station app is a desktop build of the same frontend, wrapped with [Tauri v2](https://v2.tauri.app). It only lets Forest Admins and Rangers sign in and hides company-only pages.
+The station app is a desktop build of the same frontend, wrapped with [Tauri v2](https://v2.tauri.app). All four roles can sign in. Executive Admins also get Forests, Users and the Audit Log; a Super Admin gets Users and the Audit Log. Company-wide settings, and Users and the Audit Log for Forest Admins, stay on the website.
 
 ### Requirements
 
@@ -214,14 +214,22 @@ All `/api/**` endpoints except CSRF, login, logout and password-reset need a sig
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/api/detections?species=&from=YYYY-MM-DD&to=YYYY-MM-DD` | List/search/filter detections |
-| POST/PUT/DELETE | `/api/detections[/{id}]` | Manage detections |
+| POST | `/api/detections` | Add a detection |
+| PUT/DELETE | `/api/detections/{id}` | Change or delete a detection (Executive Admin only; the species first reported is kept) |
 | GET/POST/PUT/DELETE | `/api/cameras[/{id}]` | Manage cameras |
 | GET/POST | `/api/alerts` | List/create alerts |
 | PUT | `/api/alerts/{id}` | Update alert status |
 | GET | `/api/dashboard/stats` | Dashboard summary |
 | GET/POST/PATCH/PUT | `/api/fleet/**` | Forests, station moves, device lifecycle and detection reviews |
 | GET/PUT | `/api/settings`, `/api/settings/workspace` | Company settings (Executive Admin), and the part every screen needs |
+| POST/PUT/DELETE | `/api/live-views[/{id}]` | Open, keep and end a live video view; the server records it in the Audit Log |
 | GET | `/api/audit` | Audit Log, limited to what the role may see |
+
+### Errors
+
+A failed request is answered with `{"message": "..."}` in plain words. An unexpected error (500) also has a `reference`; search the server log for it to find the cause.
+
+The screens are `frontend/src/components/ErrorScreen.jsx` (server unreachable, unavailable, offline, crashed and so on), `frontend/src/pages/NotAvailable.jsx` (404 and no access) and `ErrorState` in `components/station/parts.jsx` (one list failed). `frontend/public/maintenance.html` needs no other file: set the hosting service to show it during planned work. Do not add a `404.html`: Cloudflare Pages would then stop opening the application for direct links.
 
 ## Verification
 

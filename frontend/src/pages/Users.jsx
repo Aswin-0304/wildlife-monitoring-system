@@ -5,10 +5,11 @@ import { useWorkspaceReady } from '../auth/entry.jsx';
 import { can, roleLabel, ROLE_ORDER } from '../auth/roles.js';
 import ConsoleShell from '../components/station/ConsoleShell.jsx';
 import Icon from '../components/station/Icon.jsx';
-import { EmptyState, Message, PageHead, ago, useScope } from '../components/station/parts.jsx';
+import { EmptyState, ErrorState, PageHead, ago, useScope } from '../components/station/parts.jsx';
 import { RecordStatus } from '../components/station/records.jsx';
 import { useResource } from '../hooks/useResource.js';
 import { formatDateTime, setWorkspace, useWorkspace, workspace } from '../settings/workspace.js';
+import { explain } from '../services/stations/errors.js';
 import { setViewer, stationSource } from '../services/stations/index.js';
 
 // SRS FR-USR-019 and the "Granted" cells of the section 2.2 matrix.
@@ -83,7 +84,7 @@ export default function Users({ user, onLogout }) {
         {filtered && <button type="button" className="bs-link bs-reset" onClick={() => setFilters({ q: '', role: '', status: '', forest: '' })}>Reset filters</button>}
       </div>}
       {data === null ? (directory.loading ? <div className="bs-loading" role="status" aria-label="Loading"><span/><span/><span/></div>
-        : <Message error guide title="Accounts not available" hint={directory.error?.message || 'The service could not be reached.'}><button type="button" className="bs-button" onClick={directory.retry}>Try again</button></Message>)
+        : <ErrorState guide error={directory.error} title="Accounts not available" onRetry={directory.retry}/>)
         : !rows.length ? <EmptyState guide title="No accounts yet" hint={creatable.length ? 'Accounts you add will appear here.' : 'There are no accounts you manage.'}/>
         : !shown.length ? <EmptyState title="No account matches" hint="Change the search or the filters."><button type="button" className="bs-button" onClick={() => setFilters({ q: '', role: '', status: '', forest: '' })}>Reset filters</button></EmptyState>
         : <ul className="bs-user-list">{shown.map((row) => <li key={row.id} className={row.status === 'INACTIVE' ? 'is-inactive' : ''}>
@@ -155,7 +156,7 @@ function UserEditor({ value, creatable, choices, nameOf, canGrant, assignable, o
         const updated = await usersApi.update(value.id, { ...changes, reason: form.reason });
         onSaved(`Changes to ${updated.username} saved.`);
       }
-    } catch (failure) { setError(failure.message || 'The changes could not be saved.'); setBusy(false); }
+    } catch (failure) { setError(explain(failure)); setBusy(false); }
   };
 
   return <Modal title={creating ? 'Add user' : `Edit ${value.original.fullName || value.original.username}`} onClose={onClose} wide>
@@ -190,7 +191,7 @@ const CONFIRM = {
 
 function Confirm({ kind, row, forest, forestLabel, remaining, onClose, onDone }) {
   const [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const [verb, explain, past] = CONFIRM[kind], name = row.fullName || row.username;
+  const [verb, consequence, past] = CONFIRM[kind], name = row.fullName || row.username;
   const go = async () => {
     setBusy(true); setError('');
     try {
@@ -198,10 +199,10 @@ function Confirm({ kind, row, forest, forestLabel, remaining, onClose, onDone })
       else if (kind === 'remove-forest') await usersApi.update(row.id, { forests: remaining, reason: reason.trim() });
       else await usersApi.update(row.id, { active: kind === 'reactivate', reason: reason.trim() });
       onDone(kind === 'remove-forest' ? `${name} no longer has access to ${forestLabel}.` : `${name} has been ${past}.`);
-    } catch (failure) { setError(failure.message || 'That did not work.'); setBusy(false); }
+    } catch (failure) { setError(explain(failure)); setBusy(false); }
   };
   return <Modal title={kind === 'remove-forest' ? `Remove ${name} from ${forestLabel}?` : `${verb} ${name}?`} onClose={onClose}>
-    <div className="bs-confirm"><p><b>{name}</b> ({roleLabel(row.role)}, {row.email})</p><p>{explain}</p>
+    <div className="bs-confirm"><p><b>{name}</b> ({roleLabel(row.role)}, {row.email})</p><p>{consequence}</p>
       <label>Reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength="500" rows="2" placeholder="Optional. Kept in the account history." disabled={busy}/></label>
       {error && <div className="bs-feedback is-error" role="alert">{error}</div>}
       <footer><button type="button" className="bs-button" onClick={onClose} disabled={busy}>Cancel</button><button type="button" className={`bs-button ${kind === 'reactivate' ? 'is-primary' : 'is-danger'}`} aria-busy={Boolean(busy)} onClick={go} disabled={busy}>{busy ? 'Working…' : verb}</button></footer></div>
@@ -216,7 +217,7 @@ function AssignForestAdmin({ choices, onClose, onDone }) {
     if (!picked.length) { setError('Choose at least one of your forests.'); return; }
     setBusy(true); setError('');
     try { const account = await usersApi.assignForestAdmin(identifier.trim(), picked, reason.trim()); onDone(`${account.fullName || account.username} now also looks after ${picked.length === 1 ? 'that forest' : 'those forests'}.`); }
-    catch (failure) { setError(failure.message || 'That did not work.'); setBusy(false); }
+    catch (failure) { setError(explain(failure)); setBusy(false); }
   };
   return <Modal title="Assign an existing Forest Admin" onClose={onClose}>
     <form className="bs-confirm" onSubmit={go}><p>Give another Forest Admin access to one or more of your forests. Only an Executive Admin can create Forest Admin accounts.</p>
@@ -262,7 +263,7 @@ function NameRow({ label, value, fallback, placeholder, optional, onSave }) {
     event.preventDefault();
     if (local || clean === value) return;
     setBusy(true); setProblem('');
-    try { await onSave(clean); } catch (failure) { setProblem(failure?.problems?.title || failure?.message || 'The name could not be saved. Try again.'); } finally { setBusy(false); }
+    try { await onSave(clean); } catch (failure) { setProblem(failure?.problems?.title || explain(failure)); } finally { setBusy(false); }
   };
   return <form className="bs-inline-form bs-name-row" onSubmit={save}>
     <label>{label}<input value={title} maxLength={40} placeholder={placeholder} onChange={(event) => { setTitle(event.target.value); setProblem(''); }} aria-invalid={Boolean(local || problem)}/></label>

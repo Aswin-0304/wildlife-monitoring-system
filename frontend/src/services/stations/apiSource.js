@@ -24,7 +24,7 @@ async function request(path, { signal, method = 'GET', body } = {}) {
     if (!response.ok) throw new StationDataError(kindForStatus(response.status), `${method} ${path}: ${response.status}`);
     if (response.status === 204) return null;
     const text = await response.text();
-    try { return JSON.parse(text); } catch { throw new StationDataError('invalid', `${path} did not return JSON`); }
+    try { return JSON.parse(text); } catch { throw new StationDataError('invalid'); }
   } catch (error) {
     if (error instanceof StationDataError) throw error;
     throw new StationDataError(timedOut ? 'timeout' : 'network', error.message);
@@ -38,7 +38,7 @@ const station = (id) => `/stations/${encodeURIComponent(id)}`;
 // A malformed record (null in a list, for example) is a data problem, not a crash.
 const read = async (path, map, options) => {
   const raw = await request(path, options);
-  try { return map(raw); } catch (error) { throw error instanceof StationDataError ? error : new StationDataError('invalid', error.message); }
+  try { return map(raw); } catch (error) { throw error instanceof StationDataError ? error : new StationDataError('invalid'); }
 };
 
 export const apiSource = {

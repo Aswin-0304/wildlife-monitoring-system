@@ -75,7 +75,7 @@ function StationDashboard({ id, section, scope, home, user, onLogout }) {
   const alerts = load('alerts', products.length > 0, (options) => stationSource.getAlerts(id, options));
   const site = load('site', products.length > 0, (options) => stationSource.getSiteSettings(id, options));
   const offline = info?.status === 'offline';
-  const streams = useStreams(id, offline, { forestOf: () => info?.forestId, timeoutOf: () => site.data?.values.streamTimeoutMinutes });
+  const streams = useStreams(id, offline, { timeoutOf: () => site.data?.values.streamTimeoutMinutes });
   const [focus, setFocus] = useState(null);
   const focusCamera = (cameraId) => { setFocus((old) => (old === cameraId ? null : cameraId)); streams.keep(cameraId); };
   // The first screen is ready when every panel has its data or its error.
@@ -170,25 +170,12 @@ function StationDashboard({ id, section, scope, home, user, onLogout }) {
       {showVision && <div className="bs-grid-2"><ActiveAlerts resource={shownAlerts}/>{showFence ? <Fence fence={fence}/> : health}</div>}
       {(!showVision || showFence) && health}
     </>}
-    {/* FR-SET-020 / FR-ALR-005: the pop-up is the site's on-screen alert channel and follows its switch. */}
-    {section !== 'alerts' && site.data?.values.onScreenAlerts !== false && <AlertPopup rows={shownAlerts.data} review={open('alerts')}/>}
   </ConsoleShell>;
 }
 
 function ActiveAlerts({ resource }) {
   return <section className="bs-panel" id="alerts"><div className="bs-panel-head"><h2>Active alerts</h2></div>
     <Resource resource={resource} what="Alerts" isEmpty={(rows) => !newestAlerts(rows).length} empty={{ title: 'No active alerts', hint: 'Problems that need attention will appear here.' }}>{(rows) => <AlertRows rows={newestAlerts(rows).map((row) => ({ ...row, stationId: null, forestName: null }))}/>}</Resource></section>;
-}
-
-/** On-screen pop-up for a critical alert (FR-ALR-005). Closing it keeps the alert in the list. */
-function AlertPopup({ rows, review }) {
-  const navigate = useNavigate();
-  const [closed, setClosed] = useState([]);
-  const alert = newestAlerts(rows || []).find((row) => row.severity === 'critical' && !closed.includes(row.id));
-  if (!alert) return null;
-  return <div className="bs-popup" role="alertdialog" aria-label="Critical alert"><Icon name="alert" size={26}/><div><b>{alert.title}</b><span>{[alert.detail, ago(alert.createdAt)].filter(Boolean).join(' · ')}</span>
-    <button type="button" className="bs-button is-primary" onClick={() => { setClosed([...closed, alert.id]); navigate(review); }}>Review</button></div>
-    <button type="button" className="bs-icon-button" aria-label="Close" onClick={() => setClosed([...closed, alert.id])}><Icon name="close"/></button></div>;
 }
 
 function Cameras({ resource, streams, offline, latest, full = false, focus = null, onFocus }) {

@@ -1,3 +1,4 @@
+import { STATION_APP } from '../build.js';
 import { workspace } from '../settings/workspace.js';
 
 // The four roles of SRS section 2.2. This only decides what the screens show: the server enforces every permission.
@@ -45,6 +46,8 @@ export function allowed(user, action) {
   if (role === 'EXECUTIVE_ADMIN' || role === 'FOREST_ADMIN') return true;
   return role === 'RANGER' && OPERATIONS[action] !== null && (user?.permissions || []).includes(OPERATIONS[action]);
 }
+/** Users and Audit Log: on the website for everyone who has them; in the station application for the Super Admin and Executive Admin only. */
+export const hasAdminPages = (user) => !STATION_APP || can(user, 'account-history');
 /** Audit Log readers: the Super Admin (Executive Admin account events), the Executive Admin, and Forest Admins (own forests). */
 export const readsAudit = (user) => ['SUPER_ADMIN', 'EXECUTIVE_ADMIN', 'FOREST_ADMIN'].includes(roleOf(user));
 /** Confirm / Wrong Species on detections (FR-DET-006 to 009): the Executive Admin only (user decision, 2026-12-26). */

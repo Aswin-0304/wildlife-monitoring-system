@@ -42,6 +42,13 @@ public class RecordAccess {
         return actor;
     }
 
+    /** Changing what a camera saw, or deleting it, is for the Executive Admin only (as with Confirm and Wrong Species). */
+    public UserAccount executive(String username) {
+        UserAccount actor = reader(username);
+        if (actor.getRole() != EXECUTIVE_ADMIN) throw denied("Only the Executive Admin can change or delete a detection.");
+        return actor;
+    }
+
     public boolean sees(UserAccount actor, String forestId) {
         return actor.getRole() == EXECUTIVE_ADMIN || (forestId != null && actor.getForests().contains(forestId));
     }
